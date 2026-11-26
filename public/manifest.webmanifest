@@ -1,0 +1,18 @@
+{
+  "id": "/",
+  "name": "Bob Lost Clip",
+  "short_name": "Bob Lost Clip",
+  "description": "Gerencie seus clips da Twitch e integrações de bots.",
+  "lang": "pt-BR",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#080d18",
+  "theme_color": "#0b1020",
+  "icons": [
+    {"src": "/icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"},
+    {"src": "/icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable"}
+  ]
+}
