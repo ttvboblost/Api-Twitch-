@@ -124,13 +124,18 @@ function requireChatApiKey(req:Request,res:Response,next:NextFunction){
 }
 
 function clipCommandErrorText(error:unknown){
-  const err=error as {status?:number;code?:string;message?:string;name?:string};
+  const err=error as {status?:number;code?:string;message?:string;name?:string;rateLimit?:{reset?:string|null;remaining?:string|null};twitchMessage?:string};
   const message=(err.message??"").toLowerCase();
   if(message.includes("conecte sua twitch")) return "BOB LOST CLIPS: conecte sua conta Twitch no painel antes de usar !clip.";
   if(err.status===401) return "BOB LOST CLIPS: conexão Twitch expirada ou sem autorização. Reconecte a Twitch no painel.";
   if(err.status===403) return "BOB LOST CLIPS: a Twitch bloqueou a criação. Verifique as permissões e se clips estão ativados no canal.";
   if(err.status===404||err.status===409||err.code==="CHANNEL_OFFLINE") return "BOB LOST CLIPS: o canal está offline. Use !clip durante uma live.";
-  if(err.status===429) return "BOB LOST CLIPS: limite temporário da Twitch atingido. Tente novamente em instantes.";
+  if(err.status===429) {
+    const reset=Number(err.rateLimit?.reset);
+    const waitSeconds=Number.isFinite(reset)&&reset>0?Math.max(1,reset-Math.floor(Date.now()/1000)):0;
+    const detail=(err.twitchMessage??"").slice(0,140);
+    return "BOB LOST CLIPS: Twitch limitou a criação"+(waitSeconds?" — tente novamente em "+waitSeconds+"s":" — aguarde um pouco")+(detail?" ("+detail+")":".");
+  }
   if(err.status===400) return "BOB LOST CLIPS: a Twitch recusou os dados do clip. Tente um nome mais curto e sem caracteres incomuns.";
   if(err.status===504||err.code==="TWITCH_TIMEOUT"||message.includes("timeout")) return "BOB LOST CLIPS: a Twitch demorou para responder. Tente o comando novamente.";
   if(err.name==="TypeError"||message.includes("fetch failed")||message.includes("network")) return "BOB LOST CLIPS: não foi possível alcançar a Twitch agora. Tente novamente em instantes.";
@@ -145,7 +150,7 @@ app.get("/docs",(_req,res)=>res.type("text").send([
  "GET /api/me","GET /auth/twitch (login required)","GET /auth/twitch/callback",
  "GET /api/auth/status (login required)","DELETE /api/auth/twitch",
  "POST /api/keys { label? } (login required; key shown once)","GET /api/keys","DELETE /api/keys/:id",
- "POST /api/clips (Bearer API_KEY; { hasDelay? })","GET /api/clips/nightbot?key=API_KEY (URL fetch exclusivo do Nightbot)", "GET /api/clips/streamelements?key=API_KEY (customapi exclusivo do StreamElements)", "GET /api/clips/create?key=API_KEY (rota legada em texto)", "POST /api/clips/create?key=API_KEY (resposta JSON status/text_to_return para WizeBot)","GET /api/clips (Bearer API_KEY)","GET /api/clips/:id (Bearer API_KEY)"
+ "POST /api/clips (Bearer API_KEY; { hasDelay? })","GET /api/clips/nightbot?key=API_KEY (URL fetch exclusivo do Nightbot)", "GET /api/clips/streamelements?key=API_KEY (customapi exclusivo do StreamElements)", "GET /api/clips/wizebot?key=API_KEY (urlcall exclusivo do WizeBot)", "POST /api/clips/wizebot?key=API_KEY (resposta JSON para adv_urlcall)", "GET /api/clips/create?key=API_KEY (rota legada em texto)", "POST /api/clips/create?key=API_KEY (compatibilidade WizeBot)","GET /api/clips (Bearer API_KEY)","GET /api/clips/:id (Bearer API_KEY)"
 ].join("\n")));
 
 app.post("/api/register",async(req,res,next)=>{
@@ -255,15 +260,22 @@ app.post("/api/clips",requireApiKey,async(req,res,next)=>{
  }catch(e){next(e);}
 });
 
-app.post("/api/clips/create",requireUrlApiKey,async(req,res,next)=>{
+async function wizebotPostHandler(req:Request,res:Response){
  try{
-  const result=await createClip(req.apiUserId!,false,typeof req.query.name==="string"?req.query.name:undefined);
+  const result=await createClip(req.apiUserId!,false,typeof req.query.name==="string"?req.query.name:undefined,10_000);
   const clip=result.data[0]??null;
-  if(!clip)return res.status(200).json({status:"KO",text_to_return:"Não foi possível criar o clip. Confirme se o canal está ao vivo e tente novamente."});
+  if(!clip)return res.status(200).json({status:"KO",text_to_return:"BOB LOST CLIPS: não foi possível criar o clip. Confirme se a live está ativa."});
   const name=String(clip.display_name||"Clip da live").replace(/[\\r\\n]+/g," ").trim();
+  console.info(JSON.stringify({event:"clip_command",integration:"wizebot",userId:req.apiUserId,outcome:"created",clipId:clip.id,transport:"POST"}));
   return res.status(200).json({status:"OK",text_to_return:"🎬 BOB LOST CLIPS | Clip capturado: "+name+" | https://clips.twitch.tv/"+clip.id});
- }catch(e){next(e);}
-});
+ }catch(error){
+  const err=error as {status?:number;code?:string};
+  console.error(JSON.stringify({event:"clip_command",integration:"wizebot",userId:req.apiUserId,outcome:"failed",status:err.status??500,code:err.code??"INTERNAL_ERROR",transport:"POST"}));
+  return res.status(200).json({status:"KO",text_to_return:clipCommandErrorText(error)});
+ }
+}
+app.post("/api/clips/create",requireUrlApiKey,wizebotPostHandler);
+app.post("/api/clips/wizebot",requireUrlApiKey,wizebotPostHandler);
 
 function createChatClipHandler(integration:string,timeoutMs:number){
  return async(req:Request,res:Response)=>{
@@ -298,8 +310,9 @@ function legacyChatClipHandler(req:Request,res:Response){
 // A query string integration é ignorada nestes dois caminhos.
 app.get("/api/clips/nightbot",requireNightbotChatApiKey,createChatClipHandler("nightbot",7_500));
 app.get("/api/clips/streamelements",requireStreamElementsChatApiKey,createChatClipHandler("streamelements",11_500));
+app.get("/api/clips/wizebot",createChatApiKeyMiddleware("wizebot"),createChatClipHandler("wizebot",10_000));
 
-// Compatibilidade: comandos anteriores e integração Wizebot continuam nesta rota.
+// Compatibilidade com comandos antigos que ainda usam a rota legada.
 app.get("/api/clips/create",requireChatApiKey,legacyChatClipHandler);
 
 app.get("/api/clips",requireUserOrApiKey,async(req,res,next)=>{
