@@ -60,7 +60,7 @@ jobs:
           console.log("PASS clapperboard icon");
           const sw = await get("/sw.js");
           const shell = sw.text.match(/const SHELL=\[(.*?)\];/s)?.[1] ?? "";
-          if (!sw.response.ok || !sw.text.includes("bob-lost-clips-shell-v7") || !shell || shell.includes("/api") || !sw.text.includes('url.pathname.startsWith("/api/")')) throw new Error("Service worker/cache inválido.");
+          if (!sw.response.ok || !sw.text.includes("bob-lost-clips-shell-v9") || !shell || shell.includes("/api") || !sw.text.includes('url.pathname.startsWith("/api/")')) throw new Error("Service worker/cache inválido.");
           console.log("PASS service worker and private-route exclusion");
           for (const path of ["/styles.css", "/app.js"]) {
             const asset = await get(path);
@@ -70,6 +70,9 @@ jobs:
           const js = await get("/app.js");
           if (js.text.includes("\\n"+"document.addEventListener") || js.text.includes("loadKeys()")) throw new Error("Bug conhecido de JavaScript voltou.");
           console.log("PASS frontend script regression checks");
+          if (!js.text.includes("seasonalCalendar") || !js.text.includes("activeSeason") || !js.text.includes('["system","light","dark"]')) throw new Error("Calendário automático ou bloqueio de temas sazonais inválido.");
+          if (js.text.includes('["system","light","dark","christmas"]') || (await get("/")).text.includes('<option value="christmas">')) throw new Error("Tema sazonal não pode aparecer como opção resgatável.");
+          console.log("PASS automatic holiday themes and no seasonal redemption");
           await expectStatus("/api/me", "GET", null, 401);
           await expectStatus("/api/auth/status", "GET", null, 401);
           await expectStatus("/api/keys", "GET", null, 401);
