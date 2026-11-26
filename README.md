@@ -34,10 +34,10 @@ POST /api/clips
 Authorization: Bearer SUA_API_KEY
 Content-Type: application/json
 
-{ "title": "Momento incrível" }
+{ "hasDelay": false }
 ```
 
-A Twitch processa a criação de forma assíncrona. A resposta HTTP 202 pode trazer o ID e a URL de edição; consulte a rota do ID para verificar a disponibilidade.
+A Twitch captura uma janela de até 90 segundos da transmissão e publica inicialmente até os últimos 30 segundos. O pedido é assíncrono; a resposta pode trazer ID e URL de edição. Use a rota do ID para confirmar quando o clip estiver disponível. Para ajustar título e trecho final, use o link de edição retornado pela Twitch.
 
 ## Segurança e limitações
 - Nunca commite `.env`, Client Secret, tokens ou API Key.
