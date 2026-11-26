@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import path from "node:path";
 import express, { type Request, type Response, type NextFunction } from "express";
 import cors from "cors";
 import helmet from "helmet";
@@ -11,6 +12,7 @@ app.disable("x-powered-by");
 app.use(helmet());
 app.use(cors({ origin: config.CORS_ORIGIN === "*" ? true : config.CORS_ORIGIN.split(",").map(v => v.trim()) }));
 app.use(express.json({ limit: "24kb" }));
+app.use(express.static(path.resolve("public")));
 const states = new Map<string, number>();
 
 function apiKey(req: Request, res: Response, next: NextFunction) {
@@ -21,7 +23,7 @@ function apiKey(req: Request, res: Response, next: NextFunction) {
   next();
 }
 
-app.get("/", (_req, res) => res.json({ name: "API Twitch Clips", version: "1.0.0", health: "/health", docs: "/docs" }));
+app.get("/", (_req, res) => res.sendFile(path.resolve("public/index.html")));
 app.get("/health", (_req, res) => res.json({ status: "ok", time: new Date().toISOString() }));
 app.get("/docs", (_req, res) => res.type("text").send([
   "GET /health", "GET /auth/twitch", "GET /auth/twitch/callback",
