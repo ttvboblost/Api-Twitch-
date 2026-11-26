@@ -224,3 +224,16 @@ a{color:#9dbdff;text-decoration:none}a:hover{color:#d2e1ff}
 }
 @media(max-width:380px){.public-actions{gap:5px}.public-actions .btn{padding:8px}.visual-panel{padding:16px 10px}.visual-integration{font-size:9px}.auth-form{padding:22px 18px}}
 @media(prefers-reduced-motion:reduce){.public-home .reveal-on-scroll{opacity:1;transform:none;transition:none}.visual-window{transform:none}}
+
+/* Ajustes finais de toque e áreas seguras em dispositivos móveis */
+.gallery-track{user-select:none;-webkit-user-select:none;touch-action:pan-y;overscroll-behavior-x:contain}
+.gallery-slide img{pointer-events:none;-webkit-user-drag:none}
+.gallery-controls button,.gallery-dots button,.public-nav button,.public-actions button,.hero-actions button{touch-action:manipulation}
+@media(max-width:760px){
+ .content{padding-bottom:calc(30px + env(safe-area-inset-bottom))}
+ .public-home{padding-bottom:env(safe-area-inset-bottom)}
+ .public-top{padding-top:calc(12px + env(safe-area-inset-top))}
+ .modal{padding-top:calc(12px + env(safe-area-inset-top));padding-bottom:calc(12px + env(safe-area-inset-bottom))}
+ .gallery-slide{min-width:100%;width:100%}
+ .gallery-viewport{width:100%;max-width:100%;touch-action:pan-y}
+}
