@@ -43,10 +43,11 @@ export async function initializeDatabase() {
       user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       twitch_clip_id TEXT NOT NULL,
       edit_url TEXT,
+      display_name TEXT,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
     CREATE INDEX IF NOT EXISTS clips_user_created_idx ON clips(user_id, created_at DESC);
     CREATE INDEX IF NOT EXISTS api_keys_user_idx ON api_keys(user_id);
   `);
-  await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS locale TEXT DEFAULT NULL; ALTER TABLE users ADD COLUMN IF NOT EXISTS country_code TEXT; ALTER TABLE users ALTER COLUMN locale DROP NOT NULL; ALTER TABLE users ALTER COLUMN locale DROP DEFAULT; UPDATE users SET locale=NULL WHERE locale='pt-BR';`);
+  await pool.query(`ALTER TABLE clips ADD COLUMN IF NOT EXISTS display_name TEXT; ALTER TABLE users ADD COLUMN IF NOT EXISTS locale TEXT DEFAULT NULL; ALTER TABLE users ADD COLUMN IF NOT EXISTS country_code TEXT; ALTER TABLE users ALTER COLUMN locale DROP NOT NULL; ALTER TABLE users ALTER COLUMN locale DROP DEFAULT; UPDATE users SET locale=NULL WHERE locale='pt-BR';`);
 }
