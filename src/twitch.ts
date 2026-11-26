@@ -24,30 +24,19 @@ async function request<T>(url: string, init: RequestInit = {}): Promise<T> {
 
 export function authorizationUrl(state: string) {
   const { clientId } = credentials();
-  const query = new URLSearchParams({
-    client_id: clientId, redirect_uri: config.TWITCH_REDIRECT_URI,
-    response_type: "code", scope: SCOPE, state
-  });
+  const query = new URLSearchParams({ client_id: clientId, redirect_uri: config.TWITCH_REDIRECT_URI, response_type: "code", scope: SCOPE, state });
   return `${OAUTH}/authorize?${query.toString()}`;
 }
 
 export async function authorize(code: string) {
   const { clientId, clientSecret } = credentials();
-  const form = new URLSearchParams({
-    client_id: clientId, client_secret: clientSecret, code,
-    grant_type: "authorization_code", redirect_uri: config.TWITCH_REDIRECT_URI
-  });
+  const form = new URLSearchParams({ client_id: clientId, client_secret: clientSecret, code, grant_type: "authorization_code", redirect_uri: config.TWITCH_REDIRECT_URI });
   const token = await request<{access_token:string;refresh_token:string;expires_in:number;scope:string[]}>(`${OAUTH}/token`, {
     method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: form
   });
   if (!token.scope.includes(SCOPE)) throw new Error(`Permissão ${SCOPE} não concedida.`);
-  const identity = await request<{user_id:string;login?:string}>(`${OAUTH}/validate`, {
-    headers: { Authorization: `OAuth ${token.access_token}` }
-  });
-  session = {
-    accessToken: token.access_token, refreshToken: token.refresh_token,
-    expiresAt: Date.now() + token.expires_in * 1000, userId: identity.user_id, login: identity.login
-  };
+  const identity = await request<{user_id:string;login?:string}>(`${OAUTH}/validate`, { headers: { Authorization: `OAuth ${token.access_token}` } });
+  session = { accessToken: token.access_token, refreshToken: token.refresh_token, expiresAt: Date.now() + token.expires_in * 1000, userId: identity.user_id, login: identity.login };
   return { userId: identity.user_id, login: identity.login ?? null };
 }
 
@@ -55,10 +44,7 @@ async function validSession(): Promise<Session> {
   if (!session) throw Object.assign(new Error("Twitch não conectada. Abra /auth/twitch."), { status: 401 });
   if (session.expiresAt - Date.now() > 60_000) return session;
   const { clientId, clientSecret } = credentials();
-  const form = new URLSearchParams({
-    grant_type: "refresh_token", refresh_token: session.refreshToken,
-    client_id: clientId, client_secret: clientSecret
-  });
+  const form = new URLSearchParams({ grant_type: "refresh_token", refresh_token: session.refreshToken, client_id: clientId, client_secret: clientSecret });
   const token = await request<{access_token:string;refresh_token:string;expires_in:number}>(`${OAUTH}/token`, {
     method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: form
   });
@@ -70,13 +56,11 @@ export function connectionStatus() {
   return session ? { connected: true, broadcasterId: session.userId, login: session.login ?? null } : { connected: false };
 }
 
-export async function createClip(title?: string) {
+export async function createClip(hasDelay = false) {
   const current = await validSession();
-  const query = new URLSearchParams({ broadcaster_id: current.userId });
-  if (title) query.set("title", title);
+  const query = new URLSearchParams({ broadcaster_id: current.userId, has_delay: String(hasDelay) });
   return request<{data:Array<{id:string;edit_url:string}>}>(`${HELIX}/clips?${query}`, {
-    method: "POST",
-    headers: { "Client-Id": config.TWITCH_CLIENT_ID!, Authorization: `Bearer ${current.accessToken}` }
+    method: "POST", headers: { "Client-Id": config.TWITCH_CLIENT_ID!, Authorization: `Bearer ${current.accessToken}` }
   });
 }
 
