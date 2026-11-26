@@ -71,16 +71,25 @@ export async function authorize(userId: number, code: string) {
 }
 
 type Account = { twitch_user_id:string; login:string|null; access_token:string; refresh_token:string; expires_at:Date };
-async function loadAccount(userId: number): Promise<Account> {
+async function loadAccount(userId: number, deadline = Number.POSITIVE_INFINITY): Promise<Account> {
   const found = await pool.query<Account>("SELECT * FROM twitch_accounts WHERE user_id=$1", [userId]);
   if (!found.rowCount) throw Object.assign(new Error("Conecte sua Twitch primeiro."), { status: 401 });
   const account = found.rows[0];
   if (new Date(account.expires_at).getTime() - Date.now() > 60_000) return { ...account, access_token:unseal(account.access_token), refresh_token:unseal(account.refresh_token) };
   const { clientId, clientSecret } = credentials();
   const form = new URLSearchParams({ grant_type:"refresh_token",refresh_token:unseal(account.refresh_token),client_id:clientId,client_secret:clientSecret });
+  // Reserve time for the actual Helix clip request. A bot proxy's deadline
+  // applies to the entire URL fetch, not only the final Twitch API call.
+  const refreshBudgetMs = Math.min(3_500, deadline - Date.now() - 500);
+  if (refreshBudgetMs < 250) {
+    throw Object.assign(new Error("A Twitch demorou para responder à solicitação."), {
+      status: 504,
+      code: "TWITCH_TIMEOUT"
+    });
+  }
   const token = await request<{access_token:string;refresh_token:string;expires_in:number}>(`${OAUTH}/token`, {
     method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:form
-  },3_500);
+  },refreshBudgetMs);
   await pool.query("UPDATE twitch_accounts SET access_token=$1,refresh_token=$2,expires_at=NOW()+($3 * INTERVAL '1 second'),updated_at=NOW() WHERE user_id=$4",
     [seal(token.access_token),seal(token.refresh_token),token.expires_in,userId]);
   return { ...account,access_token:token.access_token,refresh_token:token.refresh_token,expires_at:new Date(Date.now()+token.expires_in*1000) };
@@ -91,10 +100,10 @@ async function loadAccount(userId: number): Promise<Account> {
 // o refresh_token a cada renovação; chamadas simultâneas não devem reutilizar
 // o token antigo nem sobrescrever a credencial recém-emitida.
 const accountRefreshes = new Map<number, Promise<Account>>();
-async function validAccount(userId: number): Promise<Account> {
+async function validAccount(userId: number, deadline = Number.POSITIVE_INFINITY): Promise<Account> {
   const pending = accountRefreshes.get(userId);
   if (pending) return pending;
-  const refresh = loadAccount(userId);
+  const refresh = loadAccount(userId, deadline);
   accountRefreshes.set(userId, refresh);
   try {
     return await refresh;
@@ -111,20 +120,26 @@ export async function disconnectTwitch(userId:number) {
   await pool.query("DELETE FROM twitch_accounts WHERE user_id=$1",[userId]);
 }
 export async function createClip(userId:number,hasDelay=false,displayName?:string,timeoutMs=10_000) {
-  // O próprio endpoint POST /clips valida se o canal está ao vivo.
-  // Evitamos uma chamada prévia a /streams para reduzir a latência do comando.
-  const current=await validAccount(userId);
+  // Apply one deadline to token refresh + clip creation. Nightbot and
+  // StreamElements measure the complete URL fetch against their own proxy limits.
+  const deadline=Date.now()+timeoutMs;
+  const current=await validAccount(userId,deadline);
   const headers={"Client-Id":config.TWITCH_CLIENT_ID!,Authorization:`Bearer ${current.access_token}`};
   const savedName=displayName?.trim().split(String.fromCharCode(13)).join(" ").split(String.fromCharCode(10)).join(" ").trim().slice(0,100) || "Clip da live";
   const query=new URLSearchParams({
     broadcaster_id:current.twitch_user_id,
     has_delay:String(hasDelay)
   });
-  // A API de criação responde com HTTP 202 e o ID do clip solicitado.
-  // 12s deixa uma pequena margem antes do limite de 15s do customapi do StreamElements.
+  // Keep the remaining part of the shared deadline for the Helix request.
+  const remainingMs=Math.floor(deadline-Date.now());
+  if(remainingMs<250) {
+    throw Object.assign(new Error("A Twitch demorou para responder à solicitação."),{
+      status:504,code:"TWITCH_TIMEOUT"
+    });
+  }
   const result=await request<{data:Array<{id:string;edit_url:string}>}>(`${HELIX}/clips?${query}`,{
     method:"POST",headers
-  },timeoutMs);
+  },remainingMs);
   const clip=result.data[0];
   if(clip) {
     // O histórico não pode impedir o envio do link ao bot depois que a Twitch já criou o clip.
