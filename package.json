@@ -2,7 +2,7 @@
   "name": "bob-lost-clip",
   "version": "1.0.0",
   "private": false,
-  "description": "Bob Lost Clip — plataforma multiusuário de clips da Twitch.",
+  "description": "Bob Lost Clips — plataforma multiusuário de clips da Twitch.",
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts",
