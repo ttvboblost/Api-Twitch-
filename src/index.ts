@@ -152,7 +152,8 @@ app.get("/api/clips/create",requireUrlApiKey,async(req,res,next)=>{
  try{
   const result=await createClip(req.apiUserId!,false);
   const clip=result.data[0]??null;
-  return res.status(202).json({status:"processing",clip,message:clip ? "Clip solicitado. A Twitch pode levar alguns segundos para disponibilizar o link." : "Solicitação enviada à Twitch."});
+  if(!clip)return res.status(202).type("text").send("Solicitação enviada à Twitch. Aguarde alguns segundos e tente novamente.");
+  return res.status(200).type("text").send("https://clips.twitch.tv/"+clip.id);
  }catch(e){next(e);}
 });
 \napp.get("/api/clips",requireApiKey,async(req,res,next)=>{
