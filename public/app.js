@@ -96,18 +96,10 @@ document.querySelectorAll(".bot-key").forEach(button=>button.addEventListener("c
   }
   const result=await api("/api/keys/reset",{method:"POST",body:JSON.stringify({label:"Integração "+bot})});
   const url=location.origin+"/api/clips/create?key="+encodeURIComponent(result.key);
-  target.innerHTML='<p class="sub"><b>Chave renovada.</b> A URL anterior foi invalidada. A nova URL fica oculta até você revelar. <b>Importante:</b> não cole a URL sozinha como resposta do chat; use o comando completo gerado abaixo.</p><div class="field"><label>URL privada da API (não enviar diretamente no chat)</label><input readonly class="bot-url" value="••••••••••••••••••••••••••••"></div><button class="btn reveal-url">Mostrar URL</button> <button class="btn copy-url">Copiar URL</button>';
-  let urlVisible=false;target.querySelector(".reveal-url").onclick=()=>{urlVisible=!urlVisible;target.querySelector(".bot-url").value=urlVisible?url:"••••••••••••••••••••••••••••";target.querySelector(".reveal-url").textContent=urlVisible?"Ocultar URL":"Mostrar URL";};
-  target.querySelector(".copy-url").onclick=()=>navigator.clipboard.writeText(url).then(()=>alert("URL técnica copiada. Não cole esta URL sozinha como resposta do comando; copie o comando completo abaixo."));
-  const command=document.createElement("div");command.className="code";
-  const actualCommand=bot==="Wizebot"?"$urlcall("+url+"&name=$urlencode($(message_clear)),0,0)":bot==="Nightbot"?"$(urlfetch "+url+"&name=$(querystring))":"$(customapi "+url+"&name=$(queryescape $(1:)))";
-  command.textContent="••••••••••••••••••••••••••••••••";
-  target.appendChild(command);
-  const revealCommand=document.createElement("button");revealCommand.className="btn";revealCommand.textContent="Mostrar comando";let commandVisible=false;revealCommand.onclick=()=>{commandVisible=!commandVisible;command.textContent=commandVisible?actualCommand:"••••••••••••••••••••••••••••••••";revealCommand.textContent=commandVisible?"Ocultar comando":"Mostrar comando";};target.appendChild(revealCommand);
-  const copyCommand=document.createElement("button");copyCommand.className="btn";copyCommand.textContent="Copiar comando completo";copyCommand.onclick=()=>navigator.clipboard.writeText(actualCommand).then(()=>alert("Comando completo copiado. Cole este conteúdo no campo de resposta do comando !clip do seu bot."));target.appendChild(copyCommand);
-  if(bot==="Wizebot"){
-   const note=document.createElement("p");note.className="sub";note.textContent="No WizeBot, coloque o texto acima na resposta do comando personalizado. O tag $urlcall executa a URL e exibe o retorno.";target.appendChild(note);
-  }
+  const apiLine=bot==="Wizebot"?"$urlcall("+url+"&name=$urlencode($(message_clear)),0,0)":bot==="Nightbot"?"$(urlfetch "+url+"&name=$(querystring))":"$(customapi."+url+"&name=$(queryescape $(1:)))";
+  target.innerHTML='<p class="sub"><b>API pronta.</b> Copie esta única linha e cole diretamente na resposta do comando personalizado do seu bot. A chave é individual da sua conta.</p><div class="field"><label>API completa para copiar</label><input readonly class="bot-api-line" aria-label="API completa para copiar"></div><button class="btn primary copy-api-line">Copiar API completa</button>';
+  target.querySelector(".bot-api-line").value=apiLine;
+  target.querySelector(".copy-api-line").onclick=()=>navigator.clipboard.writeText(apiLine).then(()=>alert("API completa copiada. Cole a linha diretamente na resposta do comando do seu bot."));
   button.textContent="Resetar API / gerar nova URL";
  }catch(e){alert(e.message);button.textContent="Tentar novamente";}
  finally{button.disabled=false;}
