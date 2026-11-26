@@ -12,12 +12,14 @@ function openAuth(mode="login") {authMode=mode;$("modalTitle").textContent=mode=
 async function api(url,options={}){const response=await fetch(url,{credentials:"same-origin",...options,headers:{"Content-Type":"application/json",...(options.headers||{})}});const data=await response.json().catch(()=>({}));if(!response.ok){const detail=data.details?.fieldErrors;const fields=detail?Object.entries(detail).flatMap(([field,errors])=>(errors||[]).map(message=>field+": "+message)).join(" · "):"";throw new Error(data.message||fields||data.error||"Não foi possível concluir.");}return data;}
 async function refresh(){
  let data;
- try{data=await api("/api/me");}catch{currentUser=null;$("loginTop").hidden=false;$("logoutTop").hidden=true;$("accountStatus").innerHTML='<i class="dot"></i> Desconectado';showPublicHome();return;}
- currentUser=data.user;showAppShell();$("loginTop").hidden=true;$("logoutTop").hidden=false;$("accountStatus").innerHTML='<i class="dot"></i> '+currentUser.email;
+ try{data=await api("/api/me");}catch{currentUser=null;$("loginTop").hidden=false;$("logoutTop").hidden=true;$("accountStatus").innerHTML='<i class="dot"></i> Desconectado';$("publicDashboard").hidden=true;$("publicLogout").hidden=true;$("publicLogin").hidden=false;$("publicRegister").hidden=false;showPublicHome();return;}
+ currentUser=data.user;showPublicHome();$("loginTop").hidden=true;$("logoutTop").hidden=false;$("accountStatus").innerHTML='<i class="dot"></i> '+currentUser.email;const dash=$("publicDashboard"),out=$("publicLogout");if(dash)dash.hidden=false;if(out)out.hidden=false;$("publicLogin").hidden=true;$("publicRegister").hidden=true;
  try{const twitch=await api("/api/auth/status");const connected=twitch.connected;document.querySelectorAll("#connectTop,#connectEmpty").forEach(b=>{b.textContent=connected?"Twitch conectada ✓":"Conectar Twitch ↗";b.disabled=false;});const status=$("dashboard").querySelector(".metric[style]");if(status)status.textContent=connected?"Conectada":"Não conectada";}catch(e){console.warn("Não foi possível carregar status Twitch:",e);}
  await loadHistory();
 }
 $("loginTop").onclick=()=>openAuth("login");
+$("publicDashboard").onclick=()=>showPage("dashboard");
+$("publicLogout").onclick=$("logoutTop").onclick;
 $("backHome").onclick=()=>currentUser?showPage("dashboard"):showPublicHome();
 ["publicLogin","heroLogin"].forEach(id=>$(id).onclick=()=>openAuth("login"));
 ["publicRegister","heroRegister","howRegister","bottomRegister"].forEach(id=>$(id).onclick=()=>openAuth("register"));
@@ -132,4 +134,27 @@ function observeReveal(){
  if(!revealObserver)revealObserver=new IntersectionObserver(entries=>entries.forEach(entry=>{if(entry.isIntersecting){entry.target.classList.add("revealed");revealObserver.unobserve(entry.target);}}),{root:null,threshold:.04,rootMargin:"0px 0px -24px 0px"});
  targets.forEach(el=>{if(!el.classList.contains("revealed"))revealObserver.observe(el);});
 }
+
+// Temas: padrão do dispositivo, claro, escuro e natalino.
+const themeSelect=$("themeSelect"),themeDescription=$("themeDescription");
+function applyTheme(choice){
+ const selected=["system","light","dark","christmas"].includes(choice)?choice:"system";
+ document.documentElement.dataset.theme=selected;
+ try{localStorage.setItem("bob-lost-clips-theme",selected);}catch{}
+ if(themeSelect)themeSelect.value=selected;
+ if(themeDescription)themeDescription.textContent=({
+  system:"O tema padrão acompanha a configuração de aparência do seu celular ou computador.",
+  light:"Tema claro para ambientes iluminados.",
+  dark:"Tema escuro original do Bob Lost Clips.",
+  christmas:"Edição especial de Natal com cores festivas, brilho e neve."
+ })[selected];
+ const meta=document.querySelector('meta[name="theme-color"]');
+ if(meta)meta.content=selected==="light"?"#f3f6fb":selected==="christmas"?"#10251e":"#0b1020";
+}
+let savedTheme="system";try{savedTheme=localStorage.getItem("bob-lost-clips-theme")||"system";}catch{}
+applyTheme(savedTheme);
+if(themeSelect)themeSelect.addEventListener("change",()=>applyTheme(themeSelect.value));
+const publicTheme=$("publicTheme");
+if(publicTheme)publicTheme.addEventListener("click",()=>{const choices=["system","light","dark","christmas"];const current=document.documentElement.dataset.theme||"system";applyTheme(choices[(choices.indexOf(current)+1)%choices.length]);});
+
 observeReveal();
