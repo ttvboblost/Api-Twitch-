@@ -1,5 +1,5 @@
-const CACHE_NAME="bob-lost-clip-shell-v2";
-const SHELL=["/","/styles.css","/app.js","/manifest.webmanifest","/icons/icon.svg"];
+const CACHE_NAME="bob-lost-clip-shell-v3";
+const SHELL=["/","/styles.css","/app.js","/manifest.webmanifest","/icons/icon.svg","/images/mobile-creator.svg","/images/live-moderation.svg","/images/clip-workflow.svg"];
 self.addEventListener("install",event=>{
  event.waitUntil(caches.open(CACHE_NAME).then(cache=>cache.addAll(SHELL)).then(()=>self.skipWaiting()));
 });
