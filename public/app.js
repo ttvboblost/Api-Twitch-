@@ -1,5 +1,5 @@
 const pages=[...document.querySelectorAll(".page")],nav=[...document.querySelectorAll("[data-page]")],modal=document.getElementById("authModal");
-let authMode="login",currentUser=null;
+let authMode="login",currentUser=null,endpointVisible=false,apiEndpointValue="https://bob-lost-clip.onrender.com/api/clips";
 const $=id=>document.getElementById(id);
 function showPage(id){pages.forEach(p=>p.classList.toggle("show",p.id===id));nav.forEach(n=>n.classList.toggle("active",n.dataset.page===id));$("crumb").textContent=({dashboard:"Dashboard",api:"Minha API",integrations:"Integrações",history:"Histórico de clips",settings:"Configurações"})[id];$("sidebar").classList.remove("open");}
 nav.forEach(n=>n.addEventListener("click",()=>showPage(n.dataset.page)));
@@ -33,8 +33,11 @@ $("logoutTop").onclick=async()=>{try{await api("/api/logout",{method:"POST"});cu
 async function loadKeys(){
  try{const {keys}=await api("/api/keys");const area=$("keysArea");area.className="";area.innerHTML=keys.length?keys.map(k=>'<div class="service"><div><b>'+escapeHtml(k.label)+'</b><div class="sub">'+escapeHtml(k.key_prefix)+'•••••• · '+new Date(k.created_at).toLocaleDateString("pt-BR")+'</div></div><button class="btn revoke" data-id="'+k.id+'">Revogar</button></div>').join(""):'Nenhuma chave criada ainda.';area.querySelectorAll(".revoke").forEach(b=>b.onclick=async()=>{if(confirm("Revogar esta chave?")){await api("/api/keys/"+b.dataset.id,{method:"DELETE"});await loadKeys();}});}catch(e){$("keysArea").textContent=e.message;}
 }
-$("copyEndpoint").onclick=()=>navigator.clipboard.writeText($("apiEndpoint").value).then(()=>alert("Endpoint copiado."));
-$("createKey").onclick=async()=>{try{const result=await api("/api/keys",{method:"POST",body:JSON.stringify({label:"Minha API"})});await loadKeys();const box=document.createElement("div");box.className="empty";box.style.marginTop="14px";box.innerHTML='<b>Copie sua chave agora — ela não será exibida novamente.</b><div class="code key-value"></div><button class="btn copy-key">Copiar chave</button>';box.querySelector(".key-value").textContent=result.key;box.querySelector(".copy-key").onclick=()=>navigator.clipboard.writeText(result.key).then(()=>alert("Chave copiada."));$("keysArea").appendChild(box);}catch(e){alert(e.message);}};
+function renderEndpoint(){ $("apiEndpoint").value=endpointVisible?apiEndpointValue:"••••••••••••••••••••••••••••••••"; $("toggleEndpoint").textContent=endpointVisible?"Ocultar endpoint":"Mostrar endpoint"; }
+$("toggleEndpoint").onclick=()=>{endpointVisible=!endpointVisible;renderEndpoint();};
+$("copyEndpoint").onclick=()=>navigator.clipboard.writeText(apiEndpointValue).then(()=>alert("Endpoint copiado."));
+renderEndpoint();
+$("createKey").onclick=async()=>{if(!currentUser){openAuth();return;}if(!confirm("Gerar/resetar a API geral? A chave geral anterior deixará de funcionar."))return;try{const result=await api("/api/keys/reset",{method:"POST",body:JSON.stringify({label:"Minha API"})});await loadKeys();const box=document.createElement("div");box.className="empty";box.style.marginTop="14px";box.innerHTML='<b>Nova chave geral criada. Ela começa oculta.</b><div class="code key-value">••••••••••••••••••••••••••••</div><button class="btn reveal-key">Mostrar chave</button> <button class="btn copy-key">Copiar chave</button>';let visible=false;box.querySelector(".reveal-key").onclick=()=>{visible=!visible;box.querySelector(".key-value").textContent=visible?result.key:"••••••••••••••••••••••••••••";box.querySelector(".reveal-key").textContent=visible?"Ocultar chave":"Mostrar chave";};box.querySelector(".copy-key").onclick=()=>navigator.clipboard.writeText(result.key).then(()=>alert("Chave copiada."));$("keysArea").appendChild(box);}catch(e){alert(e.message);}};
 async function loadHistory(){try{const {clips}=await api("/api/clips");const area=$("historyArea");area.className="";area.innerHTML=clips.length?clips.map(c=>'<div class="service"><div><b>'+escapeHtml(c.twitch_clip_id)+'</b><div class="sub">'+new Date(c.created_at).toLocaleString("pt-BR")+'</div></div><a target="_blank" rel="noopener" href="https://clips.twitch.tv/'+encodeURIComponent(c.twitch_clip_id)+'">Abrir clip ↗</a></div>').join(""):'Nenhum clip registrado ainda.';}catch(e){$("historyArea").textContent=e.message;}}
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 if(new URLSearchParams(location.search).get("twitch")==="connected"){history.replaceState({}, "", "/");}
@@ -52,11 +55,11 @@ document.querySelectorAll(".bot-key").forEach(button=>button.addEventListener("c
    button.textContent="Twitch não conectada";
    return;
   }
-  const result=await api("/api/keys",{method:"POST",body:JSON.stringify({label:"Integração "+bot})});
+  const result=await api("/api/keys/reset",{method:"POST",body:JSON.stringify({label:"Integração "+bot})});
   await loadKeys();
   const url=location.origin+"/api/clips/create?key="+encodeURIComponent(result.key);
-  target.innerHTML='<p class="sub"><b>Chave exclusiva criada.</b> Copie a URL abaixo e guarde-a: ela contém sua chave privada.</p><div class="field"><label>URL para o '+escapeHtml(bot)+'</label><input readonly class="bot-url"></div><button class="btn copy-url">Copiar URL</button>';
-  target.querySelector(".bot-url").value=url;
+  target.innerHTML='<p class="sub"><b>Chave renovada.</b> A URL anterior foi invalidada. A nova URL fica oculta até você revelar.</p><div class="field"><label>URL privada para o '+escapeHtml(bot)+'</label><input readonly class="bot-url" value="••••••••••••••••••••••••••••"></div><button class="btn reveal-url">Mostrar URL</button> <button class="btn copy-url">Copiar URL</button>';
+  let urlVisible=false;target.querySelector(".reveal-url").onclick=()=>{urlVisible=!urlVisible;target.querySelector(".bot-url").value=urlVisible?url:"••••••••••••••••••••••••••••";target.querySelector(".reveal-url").textContent=urlVisible?"Ocultar URL":"Mostrar URL";};
   target.querySelector(".copy-url").onclick=()=>navigator.clipboard.writeText(url).then(()=>alert("URL copiada."));
   const command=document.createElement("div");command.className="code";
   if(bot==="Wizebot"){
@@ -69,7 +72,7 @@ document.querySelectorAll(".bot-key").forEach(button=>button.addEventListener("c
   if(bot==="Wizebot"){
    const note=document.createElement("p");note.className="sub";note.textContent="No WizeBot, coloque o texto acima na resposta do comando personalizado. O tag $urlcall executa a URL e exibe o retorno.";target.appendChild(note);
   }
-  button.textContent="Gerar outra chave";
+  button.textContent="Resetar API / gerar nova URL";
  }catch(e){alert(e.message);button.textContent="Tentar novamente";}
  finally{button.disabled=false;}
 }));
