@@ -82,7 +82,7 @@ app.get("/docs",(_req,res)=>res.type("text").send([
  "GET /api/me","GET /auth/twitch (login required)","GET /auth/twitch/callback",
  "GET /api/auth/status (login required)","DELETE /api/auth/twitch",
  "POST /api/keys { label? } (login required; key shown once)","GET /api/keys","DELETE /api/keys/:id",
- "POST /api/clips (Bearer API_KEY; { hasDelay? })","GET /api/clips/create?key=API_KEY (URL para bots HTTP)","GET /api/clips (Bearer API_KEY)","GET /api/clips/:id (Bearer API_KEY)"
+ "POST /api/clips (Bearer API_KEY; { hasDelay? })","GET /api/clips/create?key=API_KEY (resposta em texto para URL fetch)", "POST /api/clips/create?key=API_KEY (resposta JSON status/text_to_return para WizeBot)","GET /api/clips (Bearer API_KEY)","GET /api/clips/:id (Bearer API_KEY)"
 ].join("\n")));
 
 app.post("/api/register",async(req,res,next)=>{
@@ -163,6 +163,15 @@ app.post("/api/clips",requireApiKey,async(req,res,next)=>{
   const clip=result.data[0]??null;
   if(!clip)return res.status(409).json({status:"not_created",message:"A Twitch não retornou um ID de clip. Confirme se o canal está ao vivo e tente novamente."});
   return res.status(202).json({status:"processing",clip,message:"Clip solicitado. A Twitch pode levar alguns instantes para disponibilizar o vídeo."});
+ }catch(e){next(e);}
+});
+
+app.post("/api/clips/create",requireUrlApiKey,async(req,res,next)=>{
+ try{
+  const result=await createClip(req.apiUserId!,false);
+  const clip=result.data[0]??null;
+  if(!clip)return res.status(200).json({status:"KO",text_to_return:"Não foi possível criar o clip. Confirme se o canal está ao vivo e tente novamente."});
+  return res.status(200).json({status:"OK",text_to_return:"https://clips.twitch.tv/"+clip.id});
  }catch(e){next(e);}
 });
 
