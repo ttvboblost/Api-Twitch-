@@ -1,7 +1,7 @@
 const pages=[...document.querySelectorAll(".page")],nav=[...document.querySelectorAll("[data-page]")],modal=document.getElementById("authModal");
 let authMode="login",currentUser=null;
 const $=id=>document.getElementById(id);
-function showPage(id){pages.forEach(p=>p.classList.toggle("show",p.id===id));nav.forEach(n=>n.classList.toggle("active",n.dataset.page===id));$("crumb").textContent=({dashboard:"Dashboard",api:"Minha API",integrations:"Integrações",history:"Histórico de clips",settings:"Configurações"})[id];$("sidebar").classList.remove("open");}
+function showPage(id){pages.forEach(p=>p.classList.toggle("show",p.id===id));nav.forEach(n=>n.classList.toggle("active",n.dataset.page===id));$("crumb").textContent=({dashboard:"Dashboard",api:"Minha API",integrations:"Integrações",history:"Histórico de clips",settings:"Configurações",about:"Sobre",privacy:"Privacidade",security:"Segurança"})[id]||"Dashboard";$("sidebar").classList.remove("open");observeReveal();}
 nav.forEach(n=>n.addEventListener("click",()=>showPage(n.dataset.page)));
 $("menu").onclick=()=>$("sidebar").classList.toggle("open");
 function notice(message,error=false){const el=$("authNotice");el.textContent=message;el.classList.add("show");el.style.color=error?"#ff8b8b":"#8ee0b2";}
@@ -93,3 +93,29 @@ if(installButton)installButton.addEventListener("click",async()=>{
 if("serviceWorker" in navigator && location.protocol==="https:"){
  window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js",{scope:"/"}).catch(error=>console.warn("PWA indisponível:",error)));
 }
+
+
+// Carrossel da seção Sobre.
+(()=>{
+ const track=$("galleryTrack"),dots=[...document.querySelectorAll("#galleryDots button")];
+ if(!track)return;
+ let index=0;
+ const render=()=>{track.style.transform="translateX(-"+(index*100)+"%)";dots.forEach((dot,i)=>dot.classList.toggle("active",i===index));};
+ $("galleryPrev").addEventListener("click",()=>{index=(index+2)%3;render();});
+ $("galleryNext").addEventListener("click",()=>{index=(index+1)%3;render();});
+ dots.forEach((dot,i)=>dot.addEventListener("click",()=>{index=i;render();}));
+ let startX=0;
+ track.addEventListener("touchstart",e=>{startX=e.touches[0].clientX;},{passive:true});
+ track.addEventListener("touchend",e=>{const delta=e.changedTouches[0].clientX-startX;if(Math.abs(delta)>45){index=(index+(delta<0?1:2))%3;render();}},{passive:true});
+})();
+
+// Scroll Reveal acessível e respeitando a preferência por movimento reduzido.
+let revealObserver=null;
+function observeReveal(){
+ const targets=document.querySelectorAll(".page.show .reveal-on-scroll");
+ if(window.matchMedia("(prefers-reduced-motion: reduce)").matches){targets.forEach(el=>el.classList.add("revealed"));return;}
+ if(!("IntersectionObserver" in window)){targets.forEach(el=>el.classList.add("revealed"));return;}
+ if(!revealObserver)revealObserver=new IntersectionObserver(entries=>entries.forEach(entry=>{if(entry.isIntersecting){entry.target.classList.add("revealed");revealObserver.unobserve(entry.target);}}),{threshold:.12});
+ targets.forEach(el=>revealObserver.observe(el));
+}
+observeReveal();
