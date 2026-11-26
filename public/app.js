@@ -27,7 +27,8 @@ $("togglePassword").onclick=()=>{const field=$("authPassword"),visible=field.typ
 document.querySelectorAll("[data-public-scroll]").forEach(link=>link.addEventListener("click",event=>{event.preventDefault();$(link.dataset.publicScroll).scrollIntoView({behavior:"smooth"});}));
 $("connectTop").onclick=$("connectEmpty").onclick=()=>{if(!currentUser)return openAuth();location.href="/auth/twitch";};
 $("closeModal").onclick=()=>modal.classList.remove("open");
-modal.addEventListener("click",e=>{if(e.target===modal)modal.classList.remove("open");});\ndocument.addEventListener("keydown",e=>{if(e.key==="Escape")modal.classList.remove("open");});
+modal.addEventListener("click",e=>{if(e.target===modal)modal.classList.remove("open");});
+document.addEventListener("keydown",e=>{if(e.key==="Escape")modal.classList.remove("open");});
 $("authSwitch").onclick=()=>openAuth(authMode==="login"?"register":"login");
 $("authSubmit").onclick=async()=>{
  const email=$("authEmail").value.trim(),password=$("authPassword").value;
@@ -61,7 +62,6 @@ document.querySelectorAll(".bot-key").forEach(button=>button.addEventListener("c
    return;
   }
   const result=await api("/api/keys/reset",{method:"POST",body:JSON.stringify({label:"Integração "+bot})});
-  await loadKeys();
   const url=location.origin+"/api/clips/create?key="+encodeURIComponent(result.key);
   target.innerHTML='<p class="sub"><b>Chave renovada.</b> A URL anterior foi invalidada. A nova URL fica oculta até você revelar.</p><div class="field"><label>URL privada para o '+escapeHtml(bot)+'</label><input readonly class="bot-url" value="••••••••••••••••••••••••••••"></div><button class="btn reveal-url">Mostrar URL</button> <button class="btn copy-url">Copiar URL</button>';
   let urlVisible=false;target.querySelector(".reveal-url").onclick=()=>{urlVisible=!urlVisible;target.querySelector(".bot-url").value=urlVisible?url:"••••••••••••••••••••••••••••";target.querySelector(".reveal-url").textContent=urlVisible?"Ocultar URL":"Mostrar URL";};
