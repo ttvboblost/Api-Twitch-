@@ -53,7 +53,7 @@ async function requireApiKey(req:Request,res:Response,next:NextFunction){
 declare global { namespace Express { interface Request { apiUserId?:number; } } }
 
 app.get("/",(_req,res)=>res.sendFile(path.resolve("public/index.html")));
-app.get("/health",(_req,res)=>res.json({status:"ok",time:new Date().toISOString(),integrations:{twitch:{configured:twitchConfigured,...twitchConfigStatus}}}));
+app.get("/health",(_req,res)=>res.json({status:"ok",time:new Date().toISOString(),integrations:{twitch:{configured:twitchConfigured,...twitchConfigStatus,environmentKeys:Object.keys(process.env).filter(key=>key.toUpperCase().includes("TWITCH")).sort()}}}));
 app.get("/docs",(_req,res)=>res.type("text").send([
  "POST /api/register { email, password }","POST /api/login { email, password }","POST /api/logout",
  "GET /api/me","GET /auth/twitch (login required)","GET /auth/twitch/callback",
