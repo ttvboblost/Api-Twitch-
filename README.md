@@ -1,27 +1,27 @@
 # Bob Lost Clip
 
-Plataforma multiusuário para criar clips da Twitch por comandos HTTP em bots como Nightbot, StreamElements e Wizebot (a compatibilidade exata depende das variáveis e do formato de resposta aceitos por cada bot).
+Plataforma multiusuário para criar clips da Twitch por comandos em bots. Cada conta conecta sua própria Twitch, usa chaves de API individuais e acessa somente seus próprios clips.
 
-## Arquitetura atual
+## Recursos
 - Cadastro e login por e-mail e senha.
 - Sessões persistentes em PostgreSQL.
 - Conexão Twitch independente por usuário.
 - Tokens Twitch criptografados com AES-256-GCM no banco.
-- Chaves de API individuais; o banco guarda somente o hash.
-- Histórico e consulta de clips isolados por usuário.
-- Renovação automática do token Twitch de cada conta.
+- Chaves de API individuais; somente o hash é armazenado.
+- Histórico de clips isolado por usuário.
+- Renovação automática dos tokens Twitch.
+- Integrações HTTP para Nightbot, StreamElements, Wizebot e outros bots que aceitem chamadas HTTP.
 
 ## Variáveis obrigatórias no Render
-Configure:
-- `DATABASE_URL`: URL interna/externa do PostgreSQL criado no Render.
+- `DATABASE_URL`: URL do PostgreSQL.
 - `SESSION_SECRET`: segredo aleatório com pelo menos 32 caracteres.
-- `TOKEN_ENCRYPTION_KEY`: outro segredo aleatório, diferente do SESSION_SECRET, com pelo menos 32 caracteres.
+- `TOKEN_ENCRYPTION_KEY`: segredo aleatório diferente de SESSION_SECRET, com pelo menos 32 caracteres.
 - `TWITCH_CLIENT_ID` e `TWITCH_CLIENT_SECRET`.
 - `TWITCH_REDIRECT_URI=https://bob-lost-clip.onrender.com/auth/twitch/callback`.
 
-Não altere nem compartilhe os segredos no GitHub ou no chat. Guarde uma cópia segura de `TOKEN_ENCRYPTION_KEY`: trocar essa chave sem migrar os dados impede a descriptografia dos tokens Twitch já armazenados.
+Não publique nem compartilhe segredos. Guarde uma cópia segura de `TOKEN_ENCRYPTION_KEY`: trocá-la sem migrar os dados impede a descriptografia dos tokens Twitch já armazenados.
 
-## Rotas
+## Endpoints principais
 | Método | Rota | Acesso |
 |---|---|---|
 | POST | /api/register | Público |
@@ -36,11 +36,27 @@ Não altere nem compartilhe os segredos no GitHub ou no chat. Guarde uma cópia 
 | GET | /api/keys | Sessão |
 | DELETE | /api/keys/:id | Sessão |
 | POST | /api/clips | API key Bearer |
-| GET | /api/clips | API key Bearer |
-| GET | /api/clips/:id | API key Bearer |
+| GET | /api/clips | Sessão ou API key Bearer |
+| GET | /api/clips/:id | Sessão ou API key Bearer |
+| GET | /api/clips/create?key=... | API key na URL; integração HTTP de bots |
 
-## Uso da API
-Cada usuário cria uma chave no painel/endpoint autenticado e usa sua própria chave:
+## Configurar um bot
+1. Entre no Bob Lost Clip e conecte sua conta Twitch.
+2. Abra **Integrações** e gere uma chave exclusiva para o bot desejado.
+3. Copie a URL ou o comando exibido no painel e cadastre-o no comando personalizado do bot.
+4. Teste o comando durante uma transmissão ao vivo.
+
+Endpoint de criação para bots com suporte a URL fetch:
+`https://bob-lost-clip.onrender.com/api/clips/create?key=SUA_CHAVE`
+
+Exemplo:
+`$(urlfetch https://bob-lost-clip.onrender.com/api/clips/create?key=SUA_CHAVE)`
+
+O nome do comando (por exemplo `!clip`) é definido no painel do bot. A chave na URL é uma credencial: mantenha o comando restrito à configuração privada do bot, nunca a publique em mensagens ou overlays. Se a chave vazar, revogue-a em **Minha API** e gere outra.
+
+A criação de clips é assíncrona na Twitch. A API retorna o endereço do clip assim que a Twitch fornece o identificador; a página pode levar alguns instantes para ficar disponível.
+
+## API com cabeçalho
 ```http
 POST /api/clips
 Authorization: Bearer blc_SUA_CHAVE
@@ -49,12 +65,10 @@ Content-Type: application/json
 { "hasDelay": false }
 ```
 
-A criação de clips é assíncrona na Twitch. Consulte o ID retornado em `GET /api/clips/:id`.
-
 ## Desenvolvimento local
-1. Node.js 20+.
-2. Copie `.env.example` para `.env` e preencha as variáveis.
-3. Execute `npm install`, `npm run build` e `npm run dev`.
-4. Cadastre-se em `/api/register`, entre e abra `/auth/twitch`.
+1. Node.js 20 ou superior.
+2. Configure as variáveis de ambiente descritas acima.
+3. Execute `npm install`, `npm run build` e `npm start`.
+4. Abra o painel e conecte sua Twitch.
 
-GitHub armazena o código; Render hospeda a aplicação e o PostgreSQL. O painel visual existente ainda precisa ser ligado a estas rotas para oferecer cadastro, login, conexão e gerenciamento de chaves pela interface.
+O GitHub armazena o código e o Render hospeda a aplicação. O workflow de CI compila o TypeScript em cada push para `main`.
