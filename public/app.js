@@ -1,5 +1,5 @@
 const pages=[...document.querySelectorAll(".page")],nav=[...document.querySelectorAll("[data-page]")],modal=document.getElementById("authModal");
-let authMode="login",currentUser=null,endpointVisible=false,apiEndpointValue="https://bob-lost-clip.onrender.com/api/clips";
+let authMode="login",currentUser=null;
 const $=id=>document.getElementById(id);
 function showPage(id){pages.forEach(p=>p.classList.toggle("show",p.id===id));nav.forEach(n=>n.classList.toggle("active",n.dataset.page===id));$("crumb").textContent=({dashboard:"Dashboard",api:"Minha API",integrations:"Integrações",history:"Histórico de clips",settings:"Configurações"})[id];$("sidebar").classList.remove("open");}
 nav.forEach(n=>n.addEventListener("click",()=>showPage(n.dataset.page)));
@@ -9,7 +9,7 @@ function openAuth(mode="login") {authMode=mode;$("modalTitle").textContent=mode=
 async function api(url,options={}){const response=await fetch(url,{credentials:"same-origin",...options,headers:{"Content-Type":"application/json",...(options.headers||{})}});const data=await response.json().catch(()=>({}));if(!response.ok){const detail=data.details?.fieldErrors;const fields=detail?Object.entries(detail).flatMap(([field,errors])=>(errors||[]).map(message=>field+": "+message)).join(" · "):"";throw new Error(data.message||fields||data.error||"Não foi possível concluir.");}return data;}
 async function refresh(){
  let data;
- try{data=await api("/api/me");}catch{currentUser=null;$("loginTop").hidden=false;$("logoutTop").hidden=true;$("accountStatus").innerHTML='<i class="dot"></i> Desconectado';$("keysArea").textContent="Entre na sua conta para gerar sua chave individual.";return;}
+ try{data=await api("/api/me");}catch{currentUser=null;$("loginTop").hidden=false;$("logoutTop").hidden=true;$("accountStatus").innerHTML='<i class="dot"></i> Desconectado';return;}
  currentUser=data.user;$("loginTop").hidden=true;$("logoutTop").hidden=false;$("accountStatus").innerHTML='<i class="dot"></i> '+currentUser.email;
  try{const twitch=await api("/api/auth/status");const connected=twitch.connected;document.querySelectorAll("#connectTop,#connectEmpty").forEach(b=>{b.textContent=connected?"Twitch conectada ✓":"Conectar Twitch ↗";b.disabled=false;});const status=$("dashboard").querySelector(".metric[style]");if(status)status.textContent=connected?"Conectada":"Não conectada";}catch(e){console.warn("Não foi possível carregar status Twitch:",e);}
  await loadHistory();
