@@ -110,7 +110,7 @@ export async function connectionStatus(userId: number) {
 export async function disconnectTwitch(userId:number) {
   await pool.query("DELETE FROM twitch_accounts WHERE user_id=$1",[userId]);
 }
-export async function createClip(userId:number,hasDelay=false,displayName?:string) {
+export async function createClip(userId:number,hasDelay=false,displayName?:string,timeoutMs=10_000) {
   // O próprio endpoint POST /clips valida se o canal está ao vivo.
   // Evitamos uma chamada prévia a /streams para reduzir a latência do comando.
   const current=await validAccount(userId);
@@ -124,7 +124,7 @@ export async function createClip(userId:number,hasDelay=false,displayName?:strin
   // 12s deixa uma pequena margem antes do limite de 15s do customapi do StreamElements.
   const result=await request<{data:Array<{id:string;edit_url:string}>}>(`${HELIX}/clips?${query}`,{
     method:"POST",headers
-  },10_000);
+  },timeoutMs);
   const clip=result.data[0];
   if(clip) {
     // O histórico não pode impedir o envio do link ao bot depois que a Twitch já criou o clip.
