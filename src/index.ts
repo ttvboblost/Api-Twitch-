@@ -256,9 +256,12 @@ app.post("/api/clips/create",requireUrlApiKey,async(req,res,next)=>{
 app.get("/api/clips/create",requireChatApiKey,async(req,res)=>{
  const startedAt=Date.now();
  const userId=req.apiUserId!;
- const integration=typeof req.query.integration==="string"?req.query.integration.toLowerCase():"unknown";
+ const rawIntegration=typeof req.query.integration==="string"?req.query.integration.toLowerCase():"unknown";
+ const integration=["nightbot","streamelements"].includes(rawIntegration)?rawIntegration:"unknown";
  try{
-  const result=await createClip(userId,false,typeof req.query.name==="string"?req.query.name:undefined);
+  // StreamElements customapi encerra a chamada em 15s; preservar margem para o proxy.
+  const timeoutMs=integration==="streamelements"?8_500:10_000;
+  const result=await createClip(userId,false,typeof req.query.name==="string"?req.query.name:undefined,timeoutMs);
   const clip=result.data[0]??null;
   if(!clip){
    console.warn(JSON.stringify({event:"clip_command",integration,userId,outcome:"not_created",durationMs:Date.now()-startedAt}));
