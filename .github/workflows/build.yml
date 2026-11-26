@@ -80,5 +80,13 @@ jobs:
           await expectStatus("/api/clips/create", "POST", {}, 401);
           await expectStatus("/api/register", "POST", { email: "invalido", password: "123" }, 400);
           await expectStatus("/api/login", "POST", { email: "invalido", password: "" }, 400);
+          await expectStatus("/api/login", "POST", { email: "smoke-test@example.invalid", password: "NoAccount-Only-For-CI" }, 401);
+          const invalidKey = "blc_" + "0".repeat(64);
+          const bearerCheck = await fetch(base + "/api/clips", { headers: { authorization: "Bearer " + invalidKey }, cache: "no-store" });
+          if (bearerCheck.status !== 401) throw new Error("Bearer inválido deveria ser rejeitado após consultar a tabela de chaves.");
+          console.log("PASS database-backed API key rejection");
+          const queryKeyCheck = await fetch(base + "/api/clips/create?key=" + invalidKey, { cache: "no-store" });
+          if (queryKeyCheck.status !== 401) throw new Error("Chave de URL inválida deveria ser rejeitada.");
+          console.log("PASS database-backed bot URL key rejection");
           console.log("All deployed smoke tests passed.");
           NODE
