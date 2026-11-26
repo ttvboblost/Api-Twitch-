@@ -147,6 +147,22 @@ app.post("/api/keys",requireLogin,async(req,res,next)=>{
   res.status(201).json({key:raw,apiKey:saved.rows[0],warning:"Copie esta chave agora. Ela não poderá ser exibida novamente."});
  }catch(e){next(e);}
 });
+app.post("/api/keys/reset",requireLogin,async(req,res,next)=>{
+ const client=await pool.connect();
+ try{
+  const parsed=z.object({label:z.string().trim().min(1).max(60)}).strict().safeParse(req.body??{});
+  if(!parsed.success)return res.status(400).json({error:"validation_error",details:parsed.error.flatten()});
+  const raw="blc_"+crypto.randomBytes(32).toString("hex");
+  await client.query("BEGIN");
+  await client.query("DELETE FROM api_keys WHERE user_id=$1 AND label=$2",[req.session.userId,parsed.data.label]);
+  const saved=await client.query("INSERT INTO api_keys(user_id,label,key_hash,key_prefix) VALUES($1,$2,$3,$4) RETURNING id,label,key_prefix,created_at",
+   [req.session.userId,parsed.data.label,digest(raw),raw.slice(0,12)]);
+  await client.query("COMMIT");
+  res.status(201).json({key:raw,apiKey:saved.rows[0],warning:"A chave anterior desta integração foi invalidada. Copie a nova chave agora."});
+ }catch(e){await client.query("ROLLBACK").catch(()=>{});next(e);}
+ finally{client.release();}
+});
+
 app.get("/api/keys",requireLogin,async(req,res,next)=>{
  try{const r=await pool.query("SELECT id,label,key_prefix,created_at,last_used_at FROM api_keys WHERE user_id=$1 ORDER BY created_at DESC",[req.session.userId]);res.json({keys:r.rows});}catch(e){next(e);}
 });
