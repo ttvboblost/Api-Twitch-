@@ -160,7 +160,9 @@ app.post("/api/clips",requireApiKey,async(req,res,next)=>{
   const parsed=clipSchema.safeParse(req.body??{});
   if(!parsed.success)return res.status(400).json({error:"validation_error",details:parsed.error.flatten()});
   const result=await createClip(req.apiUserId!,parsed.data.hasDelay??false);
-  return res.status(202).json({status:"processing",clip:result.data[0]??null,message:"A Twitch está processando o clip. Consulte novamente pelo ID."});
+  const clip=result.data[0]??null;
+  if(!clip)return res.status(409).json({status:"not_created",message:"A Twitch não retornou um ID de clip. Confirme se o canal está ao vivo e tente novamente."});
+  return res.status(202).json({status:"processing",clip,message:"Clip solicitado. A Twitch pode levar alguns instantes para disponibilizar o vídeo."});
  }catch(e){next(e);}
 });
 
@@ -168,7 +170,7 @@ app.get("/api/clips/create",requireUrlApiKey,async(req,res,next)=>{
  try{
   const result=await createClip(req.apiUserId!,false);
   const clip=result.data[0]??null;
-  if(!clip)return res.status(202).type("text").send("Solicitação enviada à Twitch. Aguarde alguns segundos e tente novamente.");
+  if(!clip)return res.status(200).type("text").send("Não foi possível criar o clip. Confirme se o canal está ao vivo e tente novamente.");
   return res.status(200).type("text").send("https://clips.twitch.tv/"+clip.id);
  }catch(e){next(e);}
 });
