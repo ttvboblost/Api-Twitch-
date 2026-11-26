@@ -43,8 +43,8 @@ function openAuth(mode="login") {authMode=mode;$("modalTitle").textContent=mode=
 async function api(url,options={}){const response=await fetch(url,{credentials:"same-origin",...options,headers:{"Content-Type":"application/json",...(options.headers||{})}});const data=await response.json().catch(()=>({}));if(!response.ok){const detail=data.details?.fieldErrors;const fields=detail?Object.entries(detail).flatMap(([field,errors])=>(errors||[]).map(message=>field+": "+message)).join(" · "):"";throw new Error(data.message||fields||data.error||"Não foi possível concluir.");}return data;}
 async function refresh(){
  let data;
- try{data=await api("/api/me");}catch{currentUser=null;$("loginTop").hidden=false;$("logoutTop").hidden=true;$("accountStatus").innerHTML='<i class="dot"></i> Desconectado';$("publicDashboard").hidden=true;$("publicLogout").hidden=true;$("publicLogin").hidden=false;$("publicRegister").hidden=false;showPublicHome();return;}
- currentUser=data.user;const preferredLocale=currentUser.locale||localStorage.getItem("bob-lost-clips-locale")||detectLocale();applyLanguage(preferredLocale);if(!currentUser.locale){api("/api/preferences",{method:"PUT",body:JSON.stringify({locale:preferredLocale})}).then(()=>{currentUser.locale=preferredLocale;}).catch(()=>{});}showPublicHome();$("loginTop").hidden=true;$("logoutTop").hidden=false;$("accountStatus").innerHTML='<i class="dot"></i> '+currentUser.email;const dash=$("publicDashboard"),out=$("publicLogout");if(dash)dash.hidden=false;if(out)out.hidden=false;$("publicLogin").hidden=true;$("publicRegister").hidden=true;
+ try{data=await api("/api/me");}catch{currentUser=null;$("loginTop").hidden=false;$("logoutTop").hidden=true;$("accountStatus").innerHTML='<i class="dot"></i> Desconectado';$("publicDashboard").hidden=true;$("publicLogout").hidden=true;$("publicLogin").hidden=false;$("publicRegister").hidden=false;document.querySelector(".hero-actions").hidden=false;$("howRegister").hidden=false;$("bottomRegister").hidden=false;showPublicHome();return;}
+ currentUser=data.user;const preferredLocale=currentUser.locale||localStorage.getItem("bob-lost-clips-locale")||detectLocale();applyLanguage(preferredLocale);if(!currentUser.locale){api("/api/preferences",{method:"PUT",body:JSON.stringify({locale:preferredLocale})}).then(()=>{currentUser.locale=preferredLocale;}).catch(()=>{});}document.querySelector(".hero-actions").hidden=true;$("howRegister").hidden=true;$("bottomRegister").hidden=true;showPage("dashboard");$("loginTop").hidden=true;$("logoutTop").hidden=false;$("accountStatus").innerHTML='<i class="dot"></i> '+currentUser.email;const dash=$("publicDashboard"),out=$("publicLogout");if(dash)dash.hidden=false;if(out)out.hidden=false;$("publicLogin").hidden=true;$("publicRegister").hidden=true;
  try{const twitch=await api("/api/auth/status");const connected=twitch.connected;document.querySelectorAll("#connectTop,#connectEmpty").forEach(b=>{b.textContent=connected?"Twitch conectada ✓":"Conectar Twitch ↗";b.disabled=false;});const status=$("dashboard").querySelector(".metric[style]");if(status)status.textContent=connected?"Conectada":"Não conectada";}catch(e){console.warn("Não foi possível carregar status Twitch:",e);}
  await loadHistory();
  await loadBotKeys();
@@ -52,7 +52,7 @@ async function refresh(){
 $("loginTop").onclick=()=>openAuth("login");
 $("publicDashboard").onclick=()=>showPage("dashboard");
 $("publicLogout").onclick=()=>$("logoutTop").click();
-$("backHome").onclick=()=>currentUser?showPage("dashboard"):showPublicHome();
+$("backHome").onclick=()=>showPublicHome();
 ["publicLogin","heroLogin"].forEach(id=>$(id).onclick=()=>openAuth("login"));
 ["publicRegister","heroRegister","howRegister","bottomRegister"].forEach(id=>$(id).onclick=()=>openAuth("register"));
 document.querySelectorAll("[data-public-page]").forEach(button=>button.addEventListener("click",()=>showPage(button.dataset.publicPage)));
