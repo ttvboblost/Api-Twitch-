@@ -63,7 +63,7 @@ app.get("/docs",(_req,res)=>res.type("text").send([
 app.post("/api/register",async(req,res,next)=>{
  try{
   const parsed=z.object({email:emailSchema,password:passwordSchema}).strict().safeParse(req.body);
-  if(!parsed.success) return res.status(400).json({error:"validation_error",details:parsed.error.flatten()});
+  if(!parsed.success) return res.status(400).json({error:"validation_error",message:"Confira o e-mail e a senha: use um e-mail válido e uma senha com pelo menos 10 caracteres (máximo 128).",details:parsed.error.flatten()});
   const hash=await bcrypt.hash(parsed.data.password,12);
   const user=await pool.query("INSERT INTO users(email,password_hash) VALUES($1,$2) RETURNING id,email,created_at",[parsed.data.email,hash]);
   req.session.userId=Number(user.rows[0].id);
@@ -76,7 +76,7 @@ app.post("/api/register",async(req,res,next)=>{
 app.post("/api/login",async(req,res,next)=>{
  try{
   const parsed=z.object({email:emailSchema,password:z.string().min(1).max(128)}).strict().safeParse(req.body);
-  if(!parsed.success) return res.status(400).json({error:"validation_error",details:parsed.error.flatten()});
+  if(!parsed.success) return res.status(400).json({error:"validation_error",message:"Confira o e-mail e a senha informados.",details:parsed.error.flatten()});
   const result=await pool.query("SELECT id,email,password_hash,created_at FROM users WHERE email=$1",[parsed.data.email]);
   if(!result.rowCount || !(await bcrypt.compare(parsed.data.password,result.rows[0].password_hash))) return res.status(401).json({error:"invalid_credentials"});
   req.session.userId=Number(result.rows[0].id);
