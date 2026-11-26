@@ -33,8 +33,30 @@ $("logoutTop").onclick=async()=>{try{await api("/api/logout",{method:"POST"});cu
 async function loadKeys(){
  try{const {keys}=await api("/api/keys");const area=$("keysArea");area.className="";area.innerHTML=keys.length?keys.map(k=>'<div class="service"><div><b>'+escapeHtml(k.label)+'</b><div class="sub">'+escapeHtml(k.key_prefix)+'•••••• · '+new Date(k.created_at).toLocaleDateString("pt-BR")+'</div></div><button class="btn revoke" data-id="'+k.id+'">Revogar</button></div>').join(""):'Nenhuma chave criada ainda.';area.querySelectorAll(".revoke").forEach(b=>b.onclick=async()=>{if(confirm("Revogar esta chave?")){await api("/api/keys/"+b.dataset.id,{method:"DELETE"});await loadKeys();}});}catch(e){$("keysArea").textContent=e.message;}
 }
-$("createKey").onclick=async()=>{try{const result=await api("/api/keys",{method:"POST",body:JSON.stringify({label:"Minha API"})});$("keysArea").className="";$("keysArea").innerHTML='<b>Copie sua chave agora — ela não será exibida novamente.</b><div class="code" id="newKey"></div><button class="btn" id="copyKey">Copiar chave</button>';$("newKey").textContent=result.key;$("copyKey").onclick=()=>navigator.clipboard.writeText(result.key);await loadKeys();}catch(e){alert(e.message);}};
+$("createKey").onclick=async()=>{try{const result=await api("/api/keys",{method:"POST",body:JSON.stringify({label:"Minha API"})});await loadKeys();const box=document.createElement("div");box.className="empty";box.style.marginTop="14px";box.innerHTML='<b>Copie sua chave agora — ela não será exibida novamente.</b><div class="code key-value"></div><button class="btn copy-key">Copiar chave</button>';box.querySelector(".key-value").textContent=result.key;box.querySelector(".copy-key").onclick=()=>navigator.clipboard.writeText(result.key).then(()=>alert("Chave copiada."));$("keysArea").appendChild(box);}catch(e){alert(e.message);}};
 async function loadHistory(){try{const {clips}=await api("/api/clips");const area=$("historyArea");area.className="";area.innerHTML=clips.length?clips.map(c=>'<div class="service"><div><b>'+escapeHtml(c.twitch_clip_id)+'</b><div class="sub">'+new Date(c.created_at).toLocaleString("pt-BR")+'</div></div><a target="_blank" rel="noopener" href="https://clips.twitch.tv/'+encodeURIComponent(c.twitch_clip_id)+'">Abrir clip ↗</a></div>').join(""):'Nenhum clip registrado ainda.';}catch(e){$("historyArea").textContent=e.message;}}
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 if(new URLSearchParams(location.search).get("twitch")==="connected"){history.replaceState({}, "", "/");}
 refresh();
+
+document.querySelectorAll(".bot-key").forEach(button=>button.addEventListener("click",async()=>{
+ const bot=button.dataset.bot, target=$("bot-"+bot);
+ if(!currentUser){openAuth();return;}
+ if(button.disabled)return;
+ button.disabled=true;button.textContent="Gerando...";
+ try{
+  const result=await api("/api/keys",{method:"POST",body:JSON.stringify({label:"Integração "+bot})});
+  const url=location.origin+"/api/clips/create?key="+encodeURIComponent(result.key);
+  target.innerHTML='<p class="sub"><b>Chave exclusiva criada.</b> Copie a URL abaixo e guarde-a: ela contém sua chave privada.</p><div class="field"><label>URL para o '+escapeHtml(bot)+'</label><input readonly class="bot-url"></div><button class="btn copy-url">Copiar URL</button>';
+  target.querySelector(".bot-url").value=url;
+  target.querySelector(".copy-url").onclick=()=>navigator.clipboard.writeText(url).then(()=>alert("URL copiada."));
+  if(bot==="Nightbot"||bot==="StreamElements"){
+   const command=document.createElement("div");command.className="code";command.textContent="$(urlfetch "+url+")";target.appendChild(command);
+   const copyCommand=document.createElement("button");copyCommand.className="btn";copyCommand.textContent="Copiar comando";copyCommand.onclick=()=>navigator.clipboard.writeText(command.textContent).then(()=>alert("Comando copiado."));target.appendChild(copyCommand);
+  }else{
+   const note=document.createElement("p");note.className="sub";note.textContent="Use esta URL como chamada HTTP/URL de resposta no comando do Wizebot.";target.appendChild(note);
+  }
+  button.textContent="Gerar outra chave";
+ }catch(e){alert(e.message);button.textContent="Tentar novamente";}
+ finally{button.disabled=false;}
+}));
