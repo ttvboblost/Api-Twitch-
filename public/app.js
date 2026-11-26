@@ -66,3 +66,30 @@ document.querySelectorAll(".bot-key").forEach(button=>button.addEventListener("c
  }catch(e){alert(e.message);button.textContent="Tentar novamente";}
  finally{button.disabled=false;}
 }));
+
+
+// Instalação PWA: não intercepta APIs nem guarda respostas privadas em cache.
+let deferredInstallPrompt=null;
+const installButton=$("installApp");
+window.addEventListener("beforeinstallprompt",event=>{
+ event.preventDefault();
+ deferredInstallPrompt=event;
+ if(installButton)installButton.hidden=false;
+});
+window.addEventListener("appinstalled",()=>{
+ deferredInstallPrompt=null;
+ if(installButton)installButton.hidden=true;
+});
+if(installButton)installButton.addEventListener("click",async()=>{
+ if(!deferredInstallPrompt){
+  alert("Para instalar: abra o menu do navegador e escolha 'Instalar aplicativo' ou 'Adicionar à tela inicial'.");
+  return;
+ }
+ deferredInstallPrompt.prompt();
+ await deferredInstallPrompt.userChoice;
+ deferredInstallPrompt=null;
+ installButton.hidden=true;
+});
+if("serviceWorker" in navigator && location.protocol==="https:"){
+ window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js",{scope:"/"}).catch(error=>console.warn("PWA indisponível:",error)));
+}
