@@ -94,3 +94,6 @@ a{color:#9dbdff;text-decoration:none}a:hover{color:#d2e1ff}
  .grid{gap:13px}
 }
 @media(max-width:420px){.crumb{font-size:11px}.top-actions .btn{padding:8px 10px;font-size:11px}.status{max-width:112px}.heading h1{font-size:26px}.card-head{align-items:flex-start}}
+
+.install-app{border-color:rgba(232,197,107,.38);color:var(--gold-strong);background:rgba(232,197,107,.08)}
+@media(max-width:520px){.install-app{padding:8px 9px;font-size:10px}.top-actions{gap:5px}}
