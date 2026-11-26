@@ -38,7 +38,9 @@ Não publique nem compartilhe segredos. Guarde uma cópia segura de `TOKEN_ENCRY
 | POST | /api/clips | API key Bearer |
 | GET | /api/clips | Sessão ou API key Bearer |
 | GET | /api/clips/:id | Sessão ou API key Bearer |
-| GET | /api/clips/create?key=... | API key na URL; resposta em texto para URL fetch |
+| GET | /api/clips/nightbot?key=... | API key na URL; rota exclusiva do Nightbot |
+| GET | /api/clips/streamelements?key=... | API key na URL; rota exclusiva do StreamElements |
+| GET | /api/clips/create?key=... | API key na URL; rota legada em texto e compatibilidade Wizebot |
 | POST | /api/clips/create?key=... | API key na URL; resposta JSON para ação API call do WizeBot |
 
 ## Configurar um bot
@@ -47,11 +49,16 @@ Não publique nem compartilhe segredos. Guarde uma cópia segura de `TOKEN_ENCRY
 3. Copie a URL ou o comando exibido no painel e cadastre-o no comando personalizado do bot.
 4. Teste o comando durante uma transmissão ao vivo.
 
-Endpoint de criação para bots com suporte a URL fetch:
-`https://bob-lost-clip.onrender.com/api/clips/create?key=SUA_CHAVE`
+Cada bot possui uma rota independente. O painel gera o caminho correto e mantém a chave individual da integração:
 
-Exemplo:
-`$(urlfetch https://bob-lost-clip.onrender.com/api/clips/create?key=SUA_CHAVE)`
+- Nightbot: `https://bob-lost-clip.onrender.com/api/clips/nightbot?key=SUA_CHAVE`
+- StreamElements: `https://bob-lost-clip.onrender.com/api/clips/streamelements?key=SUA_CHAVE`
+
+Comandos correspondentes:
+- Nightbot: `$(urlfetch https://bob-lost-clip.onrender.com/api/clips/nightbot?key=SUA_CHAVE)`
+- StreamElements: `$(customapi https://bob-lost-clip.onrender.com/api/clips/streamelements?key=SUA_CHAVE)`
+
+A identificação é fixa pela rota; um parâmetro `integration` na URL não altera qual bot está sendo atendido. O endpoint legado `/api/clips/create` permanece disponível para os comandos antigos e Wizebot.
 
 O nome do comando (por exemplo `!clip`) é definido no painel do bot. A chave na URL é uma credencial: mantenha o comando restrito à configuração privada do bot, nunca a publique em mensagens ou overlays. Se a chave vazar, revogue-a em **Minha API** e gere outra.
 

@@ -81,15 +81,13 @@ function requireUrlApiKey(req:Request,res:Response,next:NextFunction){
   return requireApiKey(req,res,next);
 }
 
-// O customapi do StreamElements só mostra respostas HTTP 2xx.
-// Esta autenticação exclusiva do endpoint GET devolve erros legíveis no chat.
-async function requireChatApiKey(req:Request,res:Response,next:NextFunction){
+// Nightbot e StreamElements recebem respostas HTTP 2xx em texto simples.
+// Cada rota exclusiva identifica o bot pelo próprio caminho e devolve erros legíveis no chat.
+async function authenticateChatApiKey(req:Request,res:Response,next:NextFunction,integration:string){
   res.setHeader("Cache-Control","no-store, no-cache, must-revalidate, proxy-revalidate");
   res.setHeader("Pragma","no-cache");
-  const key=typeof req.query.key==="string" ? req.query.key : "";
-  const integrationRaw=typeof req.query.integration==="string"?req.query.integration.toLowerCase():"unknown";
-  const integration=["wizebot","nightbot","streamelements"].includes(integrationRaw)?integrationRaw:"unknown";
   res.setHeader("X-BobLost-Integration",integration);
+  const key=typeof req.query.key==="string" ? req.query.key : "";
   console.info(JSON.stringify({event:"clip_command_request",integration,keyPresent:Boolean(key),keyFormatValid:key.startsWith("blc_")}));
   if(!key.startsWith("blc_")){
     return res.status(200).type("text").send("BOB LOST CLIPS: chave API ausente ou inválida. Gere uma nova linha em Integrações.");
@@ -109,6 +107,20 @@ async function requireChatApiKey(req:Request,res:Response,next:NextFunction){
     console.error("[clip-command] api-key validation failed:",(error as {code?:string}).code??"database_error");
     return res.status(200).type("text").send("BOB LOST CLIPS: serviço temporariamente indisponível. Tente novamente em instantes.");
   }
+}
+
+function createChatApiKeyMiddleware(integration:string){
+  return (req:Request,res:Response,next:NextFunction)=>authenticateChatApiKey(req,res,next,integration);
+}
+const requireNightbotChatApiKey=createChatApiKeyMiddleware("nightbot");
+const requireStreamElementsChatApiKey=createChatApiKeyMiddleware("streamelements");
+
+// Rota legada mantida para comandos antigos e para o Wizebot.
+// Nas rotas exclusivas, a identificação vem do caminho e não pode ser sobrescrita por query string.
+function requireChatApiKey(req:Request,res:Response,next:NextFunction){
+  const raw=typeof req.query.integration==="string"?req.query.integration.toLowerCase():"unknown";
+  const integration=["nightbot","streamelements","wizebot"].includes(raw)?raw:"unknown";
+  return authenticateChatApiKey(req,res,next,integration);
 }
 
 function clipCommandErrorText(error:unknown){
@@ -133,7 +145,7 @@ app.get("/docs",(_req,res)=>res.type("text").send([
  "GET /api/me","GET /auth/twitch (login required)","GET /auth/twitch/callback",
  "GET /api/auth/status (login required)","DELETE /api/auth/twitch",
  "POST /api/keys { label? } (login required; key shown once)","GET /api/keys","DELETE /api/keys/:id",
- "POST /api/clips (Bearer API_KEY; { hasDelay? })","GET /api/clips/create?key=API_KEY (resposta em texto para URL fetch)", "POST /api/clips/create?key=API_KEY (resposta JSON status/text_to_return para WizeBot)","GET /api/clips (Bearer API_KEY)","GET /api/clips/:id (Bearer API_KEY)"
+ "POST /api/clips (Bearer API_KEY; { hasDelay? })","GET /api/clips/nightbot?key=API_KEY (URL fetch exclusivo do Nightbot)", "GET /api/clips/streamelements?key=API_KEY (customapi exclusivo do StreamElements)", "GET /api/clips/create?key=API_KEY (rota legada em texto)", "POST /api/clips/create?key=API_KEY (resposta JSON status/text_to_return para WizeBot)","GET /api/clips (Bearer API_KEY)","GET /api/clips/:id (Bearer API_KEY)"
 ].join("\n")));
 
 app.post("/api/register",async(req,res,next)=>{
@@ -253,30 +265,42 @@ app.post("/api/clips/create",requireUrlApiKey,async(req,res,next)=>{
  }catch(e){next(e);}
 });
 
-app.get("/api/clips/create",requireChatApiKey,async(req,res)=>{
- const startedAt=Date.now();
- const userId=req.apiUserId!;
- const rawIntegration=typeof req.query.integration==="string"?req.query.integration.toLowerCase():"unknown";
- const integration=["nightbot","streamelements","wizebot"].includes(rawIntegration)?rawIntegration:"unknown";
- try{
-  // Os limites consideram a chamada completa (renovação OAuth + criação do clip),
-  // além da latência dos proxies dos bots: Nightbot ~10s e StreamElements 15s.
-  const timeoutMs=integration==="streamelements"?11_500:integration==="nightbot"?7_500:10_000;
-  const result=await createClip(userId,false,typeof req.query.name==="string"?req.query.name:undefined,timeoutMs);
-  const clip=result.data[0]??null;
-  if(!clip){
-   console.warn(JSON.stringify({event:"clip_command",integration,userId,outcome:"not_created",durationMs:Date.now()-startedAt}));
-   return res.status(200).type("text").send("BOB LOST CLIPS: a Twitch não retornou o clip. Confirme se a live está ativa e tente novamente.");
+function createChatClipHandler(integration:string,timeoutMs:number){
+ return async(req:Request,res:Response)=>{
+  const startedAt=Date.now();
+  const userId=req.apiUserId!;
+  try{
+   const result=await createClip(userId,false,typeof req.query.name==="string"?req.query.name:undefined,timeoutMs);
+   const clip=result.data[0]??null;
+   if(!clip){
+    console.warn(JSON.stringify({event:"clip_command",integration,userId,outcome:"not_created",durationMs:Date.now()-startedAt}));
+    return res.status(200).type("text").send("BOB LOST CLIPS: a Twitch não retornou o clip. Confirme se a live está ativa e tente novamente.");
+   }
+   console.info(JSON.stringify({event:"clip_command",integration,userId,outcome:"created",clipId:clip.id,durationMs:Date.now()-startedAt}));
+   return res.status(200).type("text").send("🎬 Clip criado com sucesso: https://clips.twitch.tv/"+clip.id);
+  }catch(error){
+   const err=error as {status?:number;code?:string};
+   const errorName=error instanceof Error ? error.name : "INTERNAL_ERROR";
+   console.error(JSON.stringify({event:"clip_command",integration,userId,outcome:"failed",status:err.status??500,code:err.code??errorName,durationMs:Date.now()-startedAt}));
+   return res.status(200).type("text").send(clipCommandErrorText(error));
   }
-  console.info(JSON.stringify({event:"clip_command",integration,userId,outcome:"created",clipId:clip.id,durationMs:Date.now()-startedAt}));
-  return res.status(200).type("text").send("🎬 Clip criado com sucesso: https://clips.twitch.tv/"+clip.id);
- }catch(error){
-  const err=error as {status?:number;code?:string};
-  const errorName=error instanceof Error ? error.name : "INTERNAL_ERROR";
-  console.error(JSON.stringify({event:"clip_command",integration,userId,outcome:"failed",status:err.status??500,code:err.code??errorName,durationMs:Date.now()-startedAt}));
-  return res.status(200).type("text").send(clipCommandErrorText(error));
- }
-});
+ };
+}
+
+function legacyChatClipHandler(req:Request,res:Response){
+ const raw=typeof req.query.integration==="string"?req.query.integration.toLowerCase():"unknown";
+ const integration=["nightbot","streamelements","wizebot"].includes(raw)?raw:"unknown";
+ const timeoutMs=integration==="streamelements"?11_500:integration==="nightbot"?7_500:10_000;
+ return createChatClipHandler(integration,timeoutMs)(req,res);
+}
+
+// Rotas independentes: cada bot tem autenticação, identificação e prazo próprios.
+// A query string integration é ignorada nestes dois caminhos.
+app.get("/api/clips/nightbot",requireNightbotChatApiKey,createChatClipHandler("nightbot",7_500));
+app.get("/api/clips/streamelements",requireStreamElementsChatApiKey,createChatClipHandler("streamelements",11_500));
+
+// Compatibilidade: comandos anteriores e integração Wizebot continuam nesta rota.
+app.get("/api/clips/create",requireChatApiKey,legacyChatClipHandler);
 
 app.get("/api/clips",requireUserOrApiKey,async(req,res,next)=>{
  try{const r=await pool.query("SELECT twitch_clip_id,edit_url,display_name,created_at FROM clips WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100",[req.apiUserId]);res.json({clips:r.rows});}catch(e){next(e);}

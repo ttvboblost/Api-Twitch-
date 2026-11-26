@@ -115,10 +115,25 @@ jobs:
           if (!js.text.includes('"$(urlfetch "+url+")"') || !js.text.includes('"$(customapi "+url+")"')) {
             throw new Error("Nightbot e StreamElements devem receber a sintaxe oficial de URL fetch.");
           }
-          console.log("PASS Nightbot urlfetch and StreamElements customapi command syntax");
+          if (!js.text.includes('"/api/clips/nightbot"') || !js.text.includes('"/api/clips/streamelements"')) {
+            throw new Error("O painel precisa gerar uma rota independente para cada bot.");
+          }
+          console.log("PASS Nightbot urlfetch, StreamElements customapi and distinct dashboard routes");
           for (const integration of ["nightbot", "streamelements"]) {
+            const path = integration === "nightbot" ? "/api/clips/nightbot" : "/api/clips/streamelements";
+            const missing = await fetch(base + path, { cache: "no-store" });
+            const missingBody = await missing.text();
+            if (missing.status !== 200 || !missingBody.includes("chave API") ||
+                missing.headers.get("x-boblost-integration") !== integration ||
+                !(missing.headers.get("cache-control") ?? "").includes("no-store") ||
+                Buffer.byteLength(missingBody, "utf8") >= 400) {
+              throw new Error(integration + " não passou no teste de rota exclusiva sem chave.");
+            }
+            console.log("PASS " + integration + " independent route and missing-key response");
+
+            const spoofed = integration === "nightbot" ? "streamelements" : "nightbot";
             const response = await fetch(
-              base + "/api/clips/create?key=" + invalidKey + "&integration=" + integration,
+              base + path + "?key=" + invalidKey + "&integration=" + spoofed,
               { cache: "no-store", signal: AbortSignal.timeout(15000) }
             );
             const body = await response.text();
@@ -129,15 +144,25 @@ jobs:
               throw new Error(integration + " deve receber HTTP 200 em texto simples.");
             }
             if (!body.includes("chave API inválida") || bytes >= 400) {
-              throw new Error(integration + " recebeu mensagem ausente ou maior que o limite de 400 bytes/caracteres.");
+              throw new Error(integration + " recebeu mensagem inválida ou acima do limite de 400 bytes.");
             }
             if (response.headers.get("x-boblost-integration") !== integration) {
-              throw new Error(integration + " não foi identificado corretamente pelo endpoint.");
+              throw new Error(integration + " permitiu que a query string alterasse sua identificação.");
             }
             if (!cacheControl.includes("no-store")) {
               throw new Error(integration + " não pode receber uma resposta armazenável em cache.");
             }
-            console.log("PASS " + integration + " endpoint response format, size, attribution and cache policy (" + bytes + " bytes)");
+            console.log("PASS " + integration + " independent auth, fixed attribution, response size and cache policy (" + bytes + " bytes)");
           }
+          const wizebotLegacy = await fetch(
+            base + "/api/clips/create?key=" + invalidKey + "&integration=wizebot",
+            { cache: "no-store", signal: AbortSignal.timeout(15000) }
+          );
+          if (wizebotLegacy.status !== 200 ||
+              wizebotLegacy.headers.get("x-boblost-integration") !== "wizebot" ||
+              !(await wizebotLegacy.text()).includes("chave API inválida")) {
+            throw new Error("A rota legada do Wizebot foi alterada.");
+          }
+          console.log("PASS Wizebot legacy route remains compatible");
           console.log("All deployed smoke tests passed.");
           NODE

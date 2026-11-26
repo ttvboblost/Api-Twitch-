@@ -71,22 +71,16 @@ export async function authorize(userId: number, code: string) {
 }
 
 type Account = { twitch_user_id:string; login:string|null; access_token:string; refresh_token:string; expires_at:Date };
-async function loadAccount(userId: number, deadline = Number.POSITIVE_INFINITY): Promise<Account> {
+async function loadAccount(userId: number): Promise<Account> {
   const found = await pool.query<Account>("SELECT * FROM twitch_accounts WHERE user_id=$1", [userId]);
   if (!found.rowCount) throw Object.assign(new Error("Conecte sua Twitch primeiro."), { status: 401 });
   const account = found.rows[0];
   if (new Date(account.expires_at).getTime() - Date.now() > 60_000) return { ...account, access_token:unseal(account.access_token), refresh_token:unseal(account.refresh_token) };
   const { clientId, clientSecret } = credentials();
   const form = new URLSearchParams({ grant_type:"refresh_token",refresh_token:unseal(account.refresh_token),client_id:clientId,client_secret:clientSecret });
-  // Reserve time for the actual Helix clip request. A bot proxy's deadline
-  // applies to the entire URL fetch, not only the final Twitch API call.
-  const refreshBudgetMs = Math.min(3_500, deadline - Date.now() - 500);
-  if (refreshBudgetMs < 250) {
-    throw Object.assign(new Error("A Twitch demorou para responder à solicitação."), {
-      status: 504,
-      code: "TWITCH_TIMEOUT"
-    });
-  }
+  // A renovação compartilhada tem orçamento próprio e não herda o prazo
+  // da primeira rota que chegar. Cada bot aplica seu prazo individual ao aguardar.
+  const refreshBudgetMs = 3_500;
   const token = await request<{access_token:string;refresh_token:string;expires_in:number}>(`${OAUTH}/token`, {
     method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:form
   },refreshBudgetMs);
@@ -100,15 +94,39 @@ async function loadAccount(userId: number, deadline = Number.POSITIVE_INFINITY):
 // o refresh_token a cada renovação; chamadas simultâneas não devem reutilizar
 // o token antigo nem sobrescrever a credencial recém-emitida.
 const accountRefreshes = new Map<number, Promise<Account>>();
+function twitchTimeoutError(){
+  return Object.assign(new Error("A Twitch demorou para responder à solicitação."),{
+    status:504,code:"TWITCH_TIMEOUT"
+  });
+}
 async function validAccount(userId: number, deadline = Number.POSITIVE_INFINITY): Promise<Account> {
-  const pending = accountRefreshes.get(userId);
-  if (pending) return pending;
-  const refresh = loadAccount(userId, deadline);
-  accountRefreshes.set(userId, refresh);
-  try {
-    return await refresh;
-  } finally {
-    if (accountRefreshes.get(userId) === refresh) accountRefreshes.delete(userId);
+  // Uma só renovação por usuário evita que refresh_tokens rotacionados se
+  // sobrescrevam. O trabalho compartilhado não pertence a nenhuma rota.
+  let refresh=accountRefreshes.get(userId);
+  if(!refresh){
+    refresh=loadAccount(userId);
+    accountRefreshes.set(userId,refresh);
+    void refresh.then(
+      ()=>{if(accountRefreshes.get(userId)===refresh)accountRefreshes.delete(userId);},
+      ()=>{if(accountRefreshes.get(userId)===refresh)accountRefreshes.delete(userId);}
+    );
+  }
+  if(!Number.isFinite(deadline)) return refresh;
+
+  // Cada chamada aguarda a mesma renovação com seu próprio prazo; quando
+  // Nightbot expira, ele não cancela nem encurta a espera do StreamElements.
+  const remainingMs=Math.floor(deadline-Date.now());
+  if(remainingMs<250) throw twitchTimeoutError();
+  let timer:ReturnType<typeof setTimeout>|undefined;
+  try{
+    return await Promise.race([
+      refresh,
+      new Promise<Account>((_resolve,reject)=>{
+        timer=setTimeout(()=>reject(twitchTimeoutError()),remainingMs);
+      })
+    ]);
+  }finally{
+    if(timer)clearTimeout(timer);
   }
 }
 
