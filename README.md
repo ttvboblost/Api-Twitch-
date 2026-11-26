@@ -1,51 +1,60 @@
 # Bob Lost Clip
 
-API REST independente para autenticar uma conta Twitch e solicitar/consultar clips da transmissão ao vivo.
+Plataforma multiusuário para criar clips da Twitch por comandos HTTP em bots como Nightbot, StreamElements e Wizebot (a compatibilidade exata depende das variáveis e do formato de resposta aceitos por cada bot).
 
-## Primeira versão
-- OAuth Authorization Code com proteção de state.
-- Escopo Twitch `clips:edit`.
-- Solicitação de criação de clips e consulta pelo ID.
-- Endpoints protegidos por API Key Bearer.
-- Validação de entrada, Helmet e CORS.
+## Arquitetura atual
+- Cadastro e login por e-mail e senha.
+- Sessões persistentes em PostgreSQL.
+- Conexão Twitch independente por usuário.
+- Tokens Twitch criptografados com AES-256-GCM no banco.
+- Chaves de API individuais; o banco guarda somente o hash.
+- Histórico e consulta de clips isolados por usuário.
+- Renovação automática do token Twitch de cada conta.
 
-## Configuração local
-1. Instale Node.js 20 ou superior.
-2. Copie `.env.example` para `.env`.
-3. Preencha Client ID, Client Secret e API_KEY.
-4. Cadastre na Twitch o redirect URL exatamente igual a `TWITCH_REDIRECT_URI`.
-5. Execute `npm install` e `npm run dev`.
-6. Abra `http://localhost:3000/auth/twitch` e autorize a conta.
+## Variáveis obrigatórias no Render
+Configure:
+- `DATABASE_URL`: URL interna/externa do PostgreSQL criado no Render.
+- `SESSION_SECRET`: segredo aleatório com pelo menos 32 caracteres.
+- `TOKEN_ENCRYPTION_KEY`: outro segredo aleatório, diferente do SESSION_SECRET, com pelo menos 32 caracteres.
+- `TWITCH_CLIENT_ID` e `TWITCH_CLIENT_SECRET`.
+- `TWITCH_REDIRECT_URI=https://bob-lost-clip.onrender.com/auth/twitch/callback`.
 
-## Endpoints
-| Método | Rota | Uso |
+Não altere nem compartilhe os segredos no GitHub ou no chat. Guarde uma cópia segura de `TOKEN_ENCRYPTION_KEY`: trocar essa chave sem migrar os dados impede a descriptografia dos tokens Twitch já armazenados.
+
+## Rotas
+| Método | Rota | Acesso |
 |---|---|---|
-| GET | /health | Verificar serviço |
-| GET | /docs | Documentação básica |
-| GET | /auth/twitch | Iniciar OAuth |
-| GET | /auth/twitch/callback | Retorno OAuth |
-| GET | /api/auth/status | Estado da conexão (API key) |
-| POST | /api/clips | Criar clip (API key) |
-| GET | /api/clips/:id | Consultar clip (API key) |
+| POST | /api/register | Público |
+| POST | /api/login | Público |
+| POST | /api/logout | Sessão |
+| GET | /api/me | Sessão |
+| GET | /auth/twitch | Sessão |
+| GET | /auth/twitch/callback | OAuth |
+| GET | /api/auth/status | Sessão |
+| DELETE | /api/auth/twitch | Sessão |
+| POST | /api/keys | Sessão |
+| GET | /api/keys | Sessão |
+| DELETE | /api/keys/:id | Sessão |
+| POST | /api/clips | API key Bearer |
+| GET | /api/clips | API key Bearer |
+| GET | /api/clips/:id | API key Bearer |
 
-### Solicitar clip
+## Uso da API
+Cada usuário cria uma chave no painel/endpoint autenticado e usa sua própria chave:
 ```http
 POST /api/clips
-Authorization: Bearer SUA_API_KEY
+Authorization: Bearer blc_SUA_CHAVE
 Content-Type: application/json
 
 { "hasDelay": false }
 ```
 
-A Twitch captura uma janela de até 90 segundos da transmissão e publica inicialmente até os últimos 30 segundos. O pedido é assíncrono; a resposta pode trazer ID e URL de edição. Use a rota do ID para confirmar quando o clip estiver disponível. Para ajustar título e trecho final, use o link de edição retornado pela Twitch.
+A criação de clips é assíncrona na Twitch. Consulte o ID retornado em `GET /api/clips/:id`.
 
-## Segurança e limitações
-- Nunca commite `.env`, Client Secret, tokens ou API Key.
-- Nesta versão, os tokens ficam na memória do processo. Ao reiniciar, será necessário conectar novamente.
-- Esta versão é de uso inicial/controlado: ainda não há banco de dados, gestão multiusuário nem rate limiting.
-- GitHub guarda o código, mas não hospeda um servidor Node.js 24/7. Para disponibilizar a API continuamente será necessário um host Node.js.
+## Desenvolvimento local
+1. Node.js 20+.
+2. Copie `.env.example` para `.env` e preencha as variáveis.
+3. Execute `npm install`, `npm run build` e `npm run dev`.
+4. Cadastre-se em `/api/register`, entre e abra `/auth/twitch`.
 
-## Documentação oficial
-- https://dev.twitch.tv/docs/authentication/register-app
-- https://dev.twitch.tv/docs/authentication/getting-tokens-oauth/
-- https://dev.twitch.tv/docs/api/clips/
+GitHub armazena o código; Render hospeda a aplicação e o PostgreSQL. O painel visual existente ainda precisa ser ligado a estas rotas para oferecer cadastro, login, conexão e gerenciamento de chaves pela interface.
