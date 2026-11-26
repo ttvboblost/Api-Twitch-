@@ -46,6 +46,20 @@ function requireLogin(req:Request,res:Response,next:NextFunction){
   next();
 }
 function digest(value:string){return crypto.createHash("sha256").update(value).digest("hex");}
+const apiKeyEncryptionKey=crypto.createHash("sha256").update(config.TOKEN_ENCRYPTION_KEY).digest();
+function sealApiKey(value:string){
+ const iv=crypto.randomBytes(12);
+ const cipher=crypto.createCipheriv("aes-256-gcm",apiKeyEncryptionKey,iv);
+ const encrypted=Buffer.concat([cipher.update(value,"utf8"),cipher.final()]);
+ return [iv.toString("base64"),cipher.getAuthTag().toString("base64"),encrypted.toString("base64")].join(".");
+}
+function unsealApiKey(value:string){
+ const [iv,tag,data]=value.split(".");
+ if(!iv||!tag||!data) throw new Error("api_key_encryption_invalid");
+ const decipher=crypto.createDecipheriv("aes-256-gcm",apiKeyEncryptionKey,Buffer.from(iv,"base64"));
+ decipher.setAuthTag(Buffer.from(tag,"base64"));
+ return Buffer.concat([decipher.update(Buffer.from(data,"base64")),decipher.final()]).toString("utf8");
+}
 function establishSession(req:Request,userId:number):Promise<void>{
   return new Promise((resolve,reject)=>{
     req.session.regenerate(error=>{
@@ -215,8 +229,8 @@ app.post("/api/keys",requireLogin,async(req,res,next)=>{
   const parsed=z.object({label:z.string().trim().min(1).max(60).optional()}).strict().safeParse(req.body??{});
   if(!parsed.success)return res.status(400).json({error:"validation_error",details:parsed.error.flatten()});
   const raw="blc_"+crypto.randomBytes(32).toString("hex");
-  const saved=await pool.query("INSERT INTO api_keys(user_id,label,key_hash,key_prefix) VALUES($1,$2,$3,$4) RETURNING id,label,key_prefix,created_at",
-   [req.session.userId,parsed.data.label??"Minha API",digest(raw),raw.slice(0,12)]);
+  const saved=await pool.query("INSERT INTO api_keys(user_id,label,key_hash,key_prefix,key_encrypted,is_hidden) VALUES($1,$2,$3,$4,$5,FALSE) RETURNING id,label,key_prefix,created_at,is_hidden",
+   [req.session.userId,parsed.data.label??"Minha API",digest(raw),raw.slice(0,12),sealApiKey(raw)]);
   res.status(201).json({key:raw,apiKey:saved.rows[0],warning:"Copie esta chave agora. Ela não poderá ser exibida novamente."});
  }catch(e){next(e);}
 });
@@ -227,17 +241,52 @@ app.post("/api/keys/reset",requireLogin,async(req,res,next)=>{
   if(!parsed.success)return res.status(400).json({error:"validation_error",details:parsed.error.flatten()});
   const raw="blc_"+crypto.randomBytes(32).toString("hex");
   await client.query("BEGIN");
+  const previous=await client.query("SELECT is_hidden FROM api_keys WHERE user_id=$1 AND label=$2 ORDER BY created_at DESC LIMIT 1 FOR UPDATE",[req.session.userId,parsed.data.label]);
+  const keepHidden=Boolean(previous.rows[0]?.is_hidden);
   await client.query("DELETE FROM api_keys WHERE user_id=$1 AND label=$2",[req.session.userId,parsed.data.label]);
-  const saved=await client.query("INSERT INTO api_keys(user_id,label,key_hash,key_prefix) VALUES($1,$2,$3,$4) RETURNING id,label,key_prefix,created_at",
-   [req.session.userId,parsed.data.label,digest(raw),raw.slice(0,12)]);
+  const saved=await client.query("INSERT INTO api_keys(user_id,label,key_hash,key_prefix,key_encrypted,is_hidden) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,label,key_prefix,created_at,is_hidden",
+   [req.session.userId,parsed.data.label,digest(raw),raw.slice(0,12),sealApiKey(raw),keepHidden]);
   await client.query("COMMIT");
   res.status(201).json({key:raw,apiKey:saved.rows[0],warning:"A chave anterior desta integração foi invalidada. Copie a nova chave agora."});
  }catch(e){await client.query("ROLLBACK").catch(()=>{});next(e);}
  finally{client.release();}
 });
 
+app.post("/api/keys/ensure",requireLogin,async(req,res,next)=>{
+ try{
+  const parsed=z.object({label:z.string().trim().min(1).max(60)}).strict().safeParse(req.body??{});
+  if(!parsed.success)return res.status(400).json({error:"validation_error",details:parsed.error.flatten()});
+  const existing=await pool.query("SELECT id,label,key_prefix,key_encrypted,is_hidden,created_at,last_used_at FROM api_keys WHERE user_id=$1 AND label=$2 ORDER BY created_at DESC LIMIT 1",[req.session.userId,parsed.data.label]);
+  if(existing.rowCount){
+   const row=existing.rows[0];
+   const key=row.key_encrypted&&!row.is_hidden?unsealApiKey(row.key_encrypted):null;
+   return res.json({key,legacy:!row.key_encrypted,existing:true,apiKey:{id:row.id,label:row.label,key_prefix:row.key_prefix,is_hidden:row.is_hidden,created_at:row.created_at,last_used_at:row.last_used_at}});
+  }
+  const raw="blc_"+crypto.randomBytes(32).toString("hex");
+  const saved=await pool.query("INSERT INTO api_keys(user_id,label,key_hash,key_prefix,key_encrypted,is_hidden) VALUES($1,$2,$3,$4,$5,FALSE) RETURNING id,label,key_prefix,is_hidden,created_at,last_used_at",
+   [req.session.userId,parsed.data.label,digest(raw),raw.slice(0,12),sealApiKey(raw)]);
+  return res.status(201).json({key:raw,legacy:false,existing:false,apiKey:saved.rows[0]});
+ }catch(e){next(e);}
+});
 app.get("/api/keys",requireLogin,async(req,res,next)=>{
- try{const r=await pool.query("SELECT id,label,key_prefix,created_at,last_used_at FROM api_keys WHERE user_id=$1 ORDER BY created_at DESC",[req.session.userId]);res.json({keys:r.rows});}catch(e){next(e);}
+ try{
+  const r=await pool.query("SELECT id,label,key_prefix,key_encrypted,is_hidden,created_at,last_used_at FROM api_keys WHERE user_id=$1 ORDER BY created_at DESC",[req.session.userId]);
+  const keys=r.rows.map(row=>({id:row.id,label:row.label,key_prefix:row.key_prefix,is_hidden:row.is_hidden,created_at:row.created_at,last_used_at:row.last_used_at,legacy:!row.key_encrypted,key:row.key_encrypted&&!row.is_hidden?unsealApiKey(row.key_encrypted):null}));
+  res.setHeader("Cache-Control","no-store");
+  res.json({keys});
+ }catch(e){next(e);}
+});
+app.patch("/api/keys/:id/visibility",requireLogin,async(req,res,next)=>{
+ try{
+  const parsed=z.object({hidden:z.boolean()}).strict().safeParse(req.body??{});
+  if(!parsed.success)return res.status(400).json({error:"invalid_visibility"});
+  const r=await pool.query("UPDATE api_keys SET is_hidden=$1 WHERE id=$2 AND user_id=$3 RETURNING id,label,key_prefix,key_encrypted,is_hidden,created_at,last_used_at",
+   [parsed.data.hidden,req.params.id,req.session.userId]);
+  if(!r.rowCount)return res.status(404).json({error:"key_not_found"});
+  const row=r.rows[0];
+  res.setHeader("Cache-Control","no-store");
+  res.json({key:row.key_encrypted&&!row.is_hidden?unsealApiKey(row.key_encrypted):null,legacy:!row.key_encrypted,apiKey:{id:row.id,label:row.label,key_prefix:row.key_prefix,is_hidden:row.is_hidden,created_at:row.created_at,last_used_at:row.last_used_at}});
+ }catch(e){next(e);}
 });
 app.delete("/api/keys/:id",requireLogin,async(req,res,next)=>{
  try{const r=await pool.query("DELETE FROM api_keys WHERE id=$1 AND user_id=$2 RETURNING id",[req.params.id,req.session.userId]);if(!r.rowCount)return res.status(404).json({error:"key_not_found"});res.json({revoked:true});}catch(e){next(e);}
