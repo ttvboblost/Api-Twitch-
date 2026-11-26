@@ -12,7 +12,7 @@ async function refresh(){
  try{data=await api("/api/me");}catch{currentUser=null;$("loginTop").hidden=false;$("logoutTop").hidden=true;$("accountStatus").innerHTML='<i class="dot"></i> Desconectado';$("keysArea").textContent="Entre na sua conta para gerar sua chave individual.";return;}
  currentUser=data.user;$("loginTop").hidden=true;$("logoutTop").hidden=false;$("accountStatus").innerHTML='<i class="dot"></i> '+currentUser.email;
  try{const twitch=await api("/api/auth/status");const connected=twitch.connected;document.querySelectorAll("#connectTop,#connectEmpty").forEach(b=>{b.textContent=connected?"Twitch conectada ✓":"Conectar Twitch ↗";b.disabled=false;});const status=$("dashboard").querySelector(".metric[style]");if(status)status.textContent=connected?"Conectada":"Não conectada";}catch(e){console.warn("Não foi possível carregar status Twitch:",e);}
- await loadKeys();await loadHistory();
+ await loadHistory();
 }
 $("loginTop").onclick=()=>openAuth("login");
 $("connectTop").onclick=$("connectEmpty").onclick=()=>{if(!currentUser)return openAuth();location.href="/auth/twitch";};
@@ -30,14 +30,6 @@ $("authSubmit").onclick=async()=>{
  }catch(e){notice(e.message==="email_already_registered"?"Este e-mail já possui cadastro. Entre na sua conta.":e.message,true);}
 };
 $("logoutTop").onclick=async()=>{try{await api("/api/logout",{method:"POST"});currentUser=null;await refresh();}catch(e){alert(e.message);}};
-async function loadKeys(){
- try{const {keys}=await api("/api/keys");const area=$("keysArea");area.className="";area.innerHTML=keys.length?keys.map(k=>'<div class="service"><div><b>'+escapeHtml(k.label)+'</b><div class="sub">'+escapeHtml(k.key_prefix)+'•••••• · '+new Date(k.created_at).toLocaleDateString("pt-BR")+'</div></div><button class="btn revoke" data-id="'+k.id+'">Revogar</button></div>').join(""):'Nenhuma chave criada ainda.';area.querySelectorAll(".revoke").forEach(b=>b.onclick=async()=>{if(confirm("Revogar esta chave?")){await api("/api/keys/"+b.dataset.id,{method:"DELETE"});await loadKeys();}});}catch(e){$("keysArea").textContent=e.message;}
-}
-function renderEndpoint(){ $("apiEndpoint").value=endpointVisible?apiEndpointValue:"••••••••••••••••••••••••••••••••"; $("toggleEndpoint").textContent=endpointVisible?"Ocultar endpoint":"Mostrar endpoint"; }
-$("toggleEndpoint").onclick=()=>{endpointVisible=!endpointVisible;renderEndpoint();};
-$("copyEndpoint").onclick=()=>navigator.clipboard.writeText(apiEndpointValue).then(()=>alert("Endpoint copiado."));
-renderEndpoint();
-$("createKey").onclick=async()=>{if(!currentUser){openAuth();return;}if(!confirm("Gerar/resetar a API geral? A chave geral anterior deixará de funcionar."))return;try{const result=await api("/api/keys/reset",{method:"POST",body:JSON.stringify({label:"Minha API"})});await loadKeys();const box=document.createElement("div");box.className="empty";box.style.marginTop="14px";box.innerHTML='<b>Nova chave geral criada. Ela começa oculta.</b><div class="code key-value">••••••••••••••••••••••••••••</div><button class="btn reveal-key">Mostrar chave</button> <button class="btn copy-key">Copiar chave</button>';let visible=false;box.querySelector(".reveal-key").onclick=()=>{visible=!visible;box.querySelector(".key-value").textContent=visible?result.key:"••••••••••••••••••••••••••••";box.querySelector(".reveal-key").textContent=visible?"Ocultar chave":"Mostrar chave";};box.querySelector(".copy-key").onclick=()=>navigator.clipboard.writeText(result.key).then(()=>alert("Chave copiada."));$("keysArea").appendChild(box);}catch(e){alert(e.message);}};
 async function loadHistory(){try{const {clips}=await api("/api/clips");const area=$("historyArea");area.className="";area.innerHTML=clips.length?clips.map(c=>'<div class="service"><div><b>'+escapeHtml(c.twitch_clip_id)+'</b><div class="sub">'+new Date(c.created_at).toLocaleString("pt-BR")+'</div></div><a target="_blank" rel="noopener" href="https://clips.twitch.tv/'+encodeURIComponent(c.twitch_clip_id)+'">Abrir clip ↗</a></div>').join(""):'Nenhum clip registrado ainda.';}catch(e){$("historyArea").textContent=e.message;}}
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 if(new URLSearchParams(location.search).get("twitch")==="connected"){history.replaceState({}, "", "/");}
