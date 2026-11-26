@@ -81,6 +81,42 @@ function requireUrlApiKey(req:Request,res:Response,next:NextFunction){
   return requireApiKey(req,res,next);
 }
 
+// O customapi do StreamElements só mostra respostas HTTP 2xx.
+// Esta autenticação exclusiva do endpoint GET devolve erros legíveis no chat.
+async function requireChatApiKey(req:Request,res:Response,next:NextFunction){
+  const key=typeof req.query.key==="string" ? req.query.key : "";
+  if(!key.startsWith("blc_")){
+    return res.status(200).type("text").send("BOB LOST CLIPS: chave API ausente ou inválida. Gere uma nova linha em Integrações.");
+  }
+  try{
+    const result=await pool.query("SELECT id,user_id FROM api_keys WHERE key_hash=$1",[digest(key)]);
+    if(!result.rowCount){
+      return res.status(200).type("text").send("BOB LOST CLIPS: chave API inválida ou antiga. Gere uma nova linha em Integrações e atualize o comando.");
+    }
+    const keyId=Number(result.rows[0].id);
+    req.apiUserId=Number(result.rows[0].user_id);
+    void pool.query("UPDATE api_keys SET last_used_at=NOW() WHERE id=$1",[keyId])
+      .catch(error=>console.error("[clip-command] api-key usage update failed:",(error as {code?:string}).code??"database_error"));
+    next();
+  }catch(error){
+    console.error("[clip-command] api-key validation failed:",(error as {code?:string}).code??"database_error");
+    return res.status(200).type("text").send("BOB LOST CLIPS: serviço temporariamente indisponível. Tente novamente em instantes.");
+  }
+}
+
+function clipCommandErrorText(error:unknown){
+  const err=error as {status?:number;code?:string;message?:string};
+  const message=(err.message??"").toLowerCase();
+  if(message.includes("conecte sua twitch")) return "BOB LOST CLIPS: conecte sua conta Twitch no painel antes de usar !clip.";
+  if(err.status===401) return "BOB LOST CLIPS: conexão Twitch expirada ou sem autorização. Reconecte a Twitch no painel.";
+  if(err.status===403) return "BOB LOST CLIPS: a Twitch bloqueou a criação. Verifique as permissões e se clips estão ativados no canal.";
+  if(err.status===404||err.status===409||err.code==="CHANNEL_OFFLINE") return "BOB LOST CLIPS: o canal está offline. Use !clip durante uma live.";
+  if(err.status===429) return "BOB LOST CLIPS: limite temporário da Twitch atingido. Tente novamente em instantes.";
+  if(err.status===400) return "BOB LOST CLIPS: a Twitch recusou os dados do clip. Tente um nome mais curto e sem caracteres incomuns.";
+  if(err.status===504||err.code==="TWITCH_TIMEOUT"||message.includes("timeout")) return "BOB LOST CLIPS: a Twitch demorou para responder. Tente o comando novamente.";
+  return "BOB LOST CLIPS: não foi possível criar o clip agora. A equipe técnica registrou o erro; tente novamente.";
+}
+
 
 app.get("/",(_req,res)=>res.sendFile(path.resolve("public/index.html")));
 app.get("/health",(_req,res)=>res.json({status:"ok",time:new Date().toISOString(),integrations:{twitch:{configured:twitchConfigured,...twitchConfigStatus,environmentKeys:Object.keys(process.env).filter(key=>key.toUpperCase().includes("TWITCH")).sort()}}}));
@@ -209,14 +245,24 @@ app.post("/api/clips/create",requireUrlApiKey,async(req,res,next)=>{
  }catch(e){next(e);}
 });
 
-app.get("/api/clips/create",requireUrlApiKey,async(req,res,next)=>{
+app.get("/api/clips/create",requireChatApiKey,async(req,res)=>{
+ const startedAt=Date.now();
+ const userId=req.apiUserId!;
  try{
-  const result=await createClip(req.apiUserId!,false,typeof req.query.name==="string"?req.query.name:undefined);
+  const result=await createClip(userId,false,typeof req.query.name==="string"?req.query.name:undefined);
   const clip=result.data[0]??null;
-  if(!clip)return res.status(200).type("text").send("Não foi possível criar o clip. Confirme se o canal está ao vivo e tente novamente.");
+  if(!clip){
+   console.warn(JSON.stringify({event:"clip_command",userId,outcome:"not_created",durationMs:Date.now()-startedAt}));
+   return res.status(200).type("text").send("BOB LOST CLIPS: a Twitch não retornou o clip. Confirme se a live está ativa e tente novamente.");
+  }
   const name=String(clip.display_name||"Clip da live").replace(/[\\r\\n]+/g," ").trim();
+  console.info(JSON.stringify({event:"clip_command",userId,outcome:"created",clipId:clip.id,durationMs:Date.now()-startedAt}));
   return res.status(200).type("text").send("🎬 BOB LOST CLIPS | Clip capturado: "+name+" | https://clips.twitch.tv/"+clip.id);
- }catch(e){next(e);}
+ }catch(error){
+  const err=error as {status?:number;code?:string};
+  console.error(JSON.stringify({event:"clip_command",userId,outcome:"failed",status:err.status??500,code:err.code??"INTERNAL_ERROR",durationMs:Date.now()-startedAt}));
+  return res.status(200).type("text").send(clipCommandErrorText(error));
+ }
 });
 
 app.get("/api/clips",requireUserOrApiKey,async(req,res,next)=>{
