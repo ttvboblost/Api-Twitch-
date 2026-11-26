@@ -41,7 +41,7 @@ function requireLogin(req:Request,res:Response,next:NextFunction){
 function digest(value:string){return crypto.createHash("sha256").update(value).digest("hex");}
 async function requireApiKey(req:Request,res:Response,next:NextFunction){
   try{
-    const key=req.header("authorization")?.replace(/^Bearer\\s+/i,"") ?? "";
+    const key=req.header("authorization")?.replace(/^Bearer\s+/i,"") ?? "";
     if(!key.startsWith("blc_")) return res.status(401).json({error:"invalid_api_key"});
     const result=await pool.query("SELECT id,user_id FROM api_keys WHERE key_hash=$1",[digest(key)]);
     if(!result.rowCount) return res.status(401).json({error:"invalid_api_key"});
@@ -51,6 +51,13 @@ async function requireApiKey(req:Request,res:Response,next:NextFunction){
   }catch(e){next(e);}
 }
 declare global { namespace Express { interface Request { apiUserId?:number; } } }
+function requireUrlApiKey(req:Request,res:Response,next:NextFunction){
+  const key=typeof req.query.key==="string" ? req.query.key : "";
+  if(!key.startsWith("blc_")) return res.status(401).json({error:"invalid_api_key"});
+  req.headers.authorization=`Bearer ${key}`;
+  return requireApiKey(req,res,next);
+}
+
 
 app.get("/",(_req,res)=>res.sendFile(path.resolve("public/index.html")));
 app.get("/health",(_req,res)=>res.json({status:"ok",time:new Date().toISOString(),integrations:{twitch:{configured:twitchConfigured,...twitchConfigStatus,environmentKeys:Object.keys(process.env).filter(key=>key.toUpperCase().includes("TWITCH")).sort()}}}));
@@ -140,7 +147,15 @@ app.post("/api/clips",requireApiKey,async(req,res,next)=>{
   return res.status(202).json({status:"processing",clip:result.data[0]??null,message:"A Twitch está processando o clip. Consulte novamente pelo ID."});
  }catch(e){next(e);}
 });
-app.get("/api/clips",requireApiKey,async(req,res,next)=>{
+
+app.get("/api/clips/create",requireUrlApiKey,async(req,res,next)=>{
+ try{
+  const result=await createClip(req.apiUserId!,false);
+  const clip=result.data[0]??null;
+  return res.status(202).json({status:"processing",clip,message:clip ? "Clip solicitado. A Twitch pode levar alguns segundos para disponibilizar o link." : "Solicitação enviada à Twitch."});
+ }catch(e){next(e);}
+});
+\napp.get("/api/clips",requireApiKey,async(req,res,next)=>{
  try{const r=await pool.query("SELECT twitch_clip_id,edit_url,created_at FROM clips WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100",[req.apiUserId]);res.json({clips:r.rows});}catch(e){next(e);}
 });
 app.get("/api/clips/:id",requireApiKey,async(req,res,next)=>{
