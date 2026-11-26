@@ -40,7 +40,7 @@ jobs:
                 appReady = swResponse.ok && jsResponse.ok && homeResponse.ok &&
                   swText.includes("bob-lost-clips-shell-v9") &&
                   jsText.includes("seasonalCalendar") &&
-                  homeText.includes("id=\\"seasonStatus\\"") &&
+                  homeText.includes('id="seasonStatus"') &&
                   !homeText.includes('<option value="christmas">');
                 if (appReady) break;
               }
