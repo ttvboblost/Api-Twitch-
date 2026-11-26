@@ -32,7 +32,17 @@ async function request<T>(url: string, init: RequestInit = {}, timeoutMs = 8_000
     const body = await response.json().catch(() => ({}));
     if (!response.ok) {
       const message = (body as { message?: string }).message ?? `Twitch HTTP ${response.status}`;
-      throw Object.assign(new Error(message), { status: response.status, code: `TWITCH_HTTP_${response.status}` });
+      const rateLimit = {
+        limit: response.headers.get("Ratelimit-Limit"),
+        remaining: response.headers.get("Ratelimit-Remaining"),
+        reset: response.headers.get("Ratelimit-Reset")
+      };
+      throw Object.assign(new Error(message), {
+        status: response.status,
+        code: `TWITCH_HTTP_${response.status}`,
+        twitchMessage: message,
+        rateLimit
+      });
     }
     return body as T;
   } catch (error) {
