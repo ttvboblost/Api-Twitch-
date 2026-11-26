@@ -62,13 +62,11 @@ document.querySelectorAll(".bot-key").forEach(button=>button.addEventListener("c
   let urlVisible=false;target.querySelector(".reveal-url").onclick=()=>{urlVisible=!urlVisible;target.querySelector(".bot-url").value=urlVisible?url:"••••••••••••••••••••••••••••";target.querySelector(".reveal-url").textContent=urlVisible?"Ocultar URL":"Mostrar URL";};
   target.querySelector(".copy-url").onclick=()=>navigator.clipboard.writeText(url).then(()=>alert("URL copiada."));
   const command=document.createElement("div");command.className="code";
-  if(bot==="Wizebot"){
-   command.textContent="$urlcall("+url+",0,0)";
-  }else{
-   command.textContent="$(urlfetch "+url+")";
-  }
+  const actualCommand=bot==="Wizebot"?"$urlcall("+url+",0,0)":"$(urlfetch "+url+")";
+  command.textContent="••••••••••••••••••••••••••••••••";
   target.appendChild(command);
-  const copyCommand=document.createElement("button");copyCommand.className="btn";copyCommand.textContent="Copiar comando";copyCommand.onclick=()=>navigator.clipboard.writeText(command.textContent).then(()=>alert("Comando copiado."));target.appendChild(copyCommand);
+  const revealCommand=document.createElement("button");revealCommand.className="btn";revealCommand.textContent="Mostrar comando";let commandVisible=false;revealCommand.onclick=()=>{commandVisible=!commandVisible;command.textContent=commandVisible?actualCommand:"••••••••••••••••••••••••••••••••";revealCommand.textContent=commandVisible?"Ocultar comando":"Mostrar comando";};target.appendChild(revealCommand);
+  const copyCommand=document.createElement("button");copyCommand.className="btn";copyCommand.textContent="Copiar comando";copyCommand.onclick=()=>navigator.clipboard.writeText(actualCommand).then(()=>alert("Comando copiado."));target.appendChild(copyCommand);
   if(bot==="Wizebot"){
    const note=document.createElement("p");note.className="sub";note.textContent="No WizeBot, coloque o texto acima na resposta do comando personalizado. O tag $urlcall executa a URL e exibe o retorno.";target.appendChild(note);
   }
