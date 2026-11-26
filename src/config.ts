@@ -1,16 +1,21 @@
 import "dotenv/config";
 import { z } from "zod";
 
-// Render/Linux trata nomes de variáveis como sensíveis a maiúsculas e espaços.
-// Normalizamos apenas os NOMES (nunca os valores) para aceitar variações acidentais.
-const normalizedProcessEnv = Object.fromEntries(
-  Object.entries(process.env).map(([key, value]) => [key.trim().toUpperCase(), value])
-);
+// Render/Linux diferencia maiúsculas, espaços e separadores nos nomes.
+// Canonicalizamos os nomes e aceitamos aliases Twitch comuns sem expor valores.
+const normalizedEntries = Object.entries(process.env).map(([key, value]) => [
+  key.trim().toUpperCase().replace(/[^A-Z0-9]/g, ""),
+  value
+] as const);
+function envValue(...names: string[]) {
+  const accepted = new Set(names.map(name => name.toUpperCase().replace(/[^A-Z0-9]/g, "")));
+  return normalizedEntries.find(([key, value]) => accepted.has(key) && typeof value === "string" && value.trim() !== "")?.[1];
+}
 const runtimeEnv = {
   ...process.env,
-  TWITCH_CLIENT_ID: normalizedProcessEnv.TWITCH_CLIENT_ID ?? normalizedProcessEnv.TWITCH_CLIENTID,
-  TWITCH_CLIENT_SECRET: normalizedProcessEnv.TWITCH_CLIENT_SECRET ?? normalizedProcessEnv.TWITCH_CLIENTSECRET,
-  TWITCH_REDIRECT_URI: normalizedProcessEnv.TWITCH_REDIRECT_URI
+  TWITCH_CLIENT_ID: envValue("TWITCH_CLIENT_ID", "TWITCH_CLIENTID", "TWITCH_APP_ID", "VITE_TWITCH_CLIENT_ID"),
+  TWITCH_CLIENT_SECRET: envValue("TWITCH_CLIENT_SECRET", "TWITCH_CLIENTSECRET", "TWITCH_APP_SECRET"),
+  TWITCH_REDIRECT_URI: envValue("TWITCH_REDIRECT_URI") ?? process.env.TWITCH_REDIRECT_URI
 };
 
 const optionalCredential = z.preprocess(
@@ -32,11 +37,16 @@ const env = z.object({
 }).parse(runtimeEnv);
 
 export const config = env;
+const twitchKeys = Object.keys(process.env);
+function matchedKey(...names: string[]) {
+  const accepted = new Set(names.map(name => name.toUpperCase().replace(/[^A-Z0-9]/g, "")));
+  return twitchKeys.find(key => accepted.has(key.trim().toUpperCase().replace(/[^A-Z0-9]/g, ""))) ?? null;
+}
 export const twitchConfigStatus = {
   clientIdPresent: Boolean(env.TWITCH_CLIENT_ID),
   clientSecretPresent: Boolean(env.TWITCH_CLIENT_SECRET),
   redirectUriPresent: Boolean(env.TWITCH_REDIRECT_URI),
-  clientIdEnvKey: Object.keys(process.env).find(key => ["TWITCH_CLIENT_ID", "TWITCH_CLIENTID"].includes(key.trim().toUpperCase())) ?? null,
-  clientSecretEnvKey: Object.keys(process.env).find(key => ["TWITCH_CLIENT_SECRET", "TWITCH_CLIENTSECRET"].includes(key.trim().toUpperCase())) ?? null
+  clientIdEnvKey: matchedKey("TWITCH_CLIENT_ID", "TWITCH_CLIENTID", "TWITCH_APP_ID", "VITE_TWITCH_CLIENT_ID"),
+  clientSecretEnvKey: matchedKey("TWITCH_CLIENT_SECRET", "TWITCH_CLIENTSECRET", "TWITCH_APP_SECRET")
 };
 export const twitchConfigured = twitchConfigStatus.clientIdPresent && twitchConfigStatus.clientSecretPresent;
