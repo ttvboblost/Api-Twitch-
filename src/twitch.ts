@@ -71,7 +71,7 @@ export async function authorize(userId: number, code: string) {
 }
 
 type Account = { twitch_user_id:string; login:string|null; access_token:string; refresh_token:string; expires_at:Date };
-async function validAccount(userId: number): Promise<Account> {
+async function loadAccount(userId: number): Promise<Account> {
   const found = await pool.query<Account>("SELECT * FROM twitch_accounts WHERE user_id=$1", [userId]);
   if (!found.rowCount) throw Object.assign(new Error("Conecte sua Twitch primeiro."), { status: 401 });
   const account = found.rows[0];
@@ -84,6 +84,23 @@ async function validAccount(userId: number): Promise<Account> {
   await pool.query("UPDATE twitch_accounts SET access_token=$1,refresh_token=$2,expires_at=NOW()+($3 * INTERVAL '1 second'),updated_at=NOW() WHERE user_id=$4",
     [seal(token.access_token),seal(token.refresh_token),token.expires_in,userId]);
   return { ...account,access_token:token.access_token,refresh_token:token.refresh_token,expires_at:new Date(Date.now()+token.expires_in*1000) };
+}
+
+ 
+// Compartilha uma única renovação OAuth por usuário. A Twitch pode rotacionar
+// o refresh_token a cada renovação; chamadas simultâneas não devem reutilizar
+// o token antigo nem sobrescrever a credencial recém-emitida.
+const accountRefreshes = new Map<number, Promise<Account>>();
+async function validAccount(userId: number): Promise<Account> {
+  const pending = accountRefreshes.get(userId);
+  if (pending) return pending;
+  const refresh = loadAccount(userId);
+  accountRefreshes.set(userId, refresh);
+  try {
+    return await refresh;
+  } finally {
+    if (accountRefreshes.get(userId) === refresh) accountRefreshes.delete(userId);
+  }
 }
 
 export async function connectionStatus(userId: number) {
