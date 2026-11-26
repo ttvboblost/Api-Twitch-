@@ -94,29 +94,20 @@ export async function disconnectTwitch(userId:number) {
   await pool.query("DELETE FROM twitch_accounts WHERE user_id=$1",[userId]);
 }
 export async function createClip(userId:number,hasDelay=false,displayName?:string) {
+  // O próprio endpoint POST /clips valida se o canal está ao vivo.
+  // Evitamos uma chamada prévia a /streams para reduzir a latência do comando.
   const current=await validAccount(userId);
   const headers={"Client-Id":config.TWITCH_CLIENT_ID!,Authorization:`Bearer ${current.access_token}`};
-  const requestedName=displayName?.trim().split(String.fromCharCode(13)).join(" ").split(String.fromCharCode(10)).join(" ").split(String.fromCharCode(9)).join(" ").trim().slice(0,100) || "";
-  let savedName=requestedName;
-
-  // Só consulta a live quando o usuário não informou um nome.
-  // Isso elimina uma chamada à Twitch no comando !clip nome.
-  if(!savedName){
-    const live=await request<{data:Array<{title:string}>}>(`${HELIX}/streams?user_id=${encodeURIComponent(current.twitch_user_id)}`,{headers},4_000);
-    const liveTitle=live.data[0]?.title?.trim();
-    if(!liveTitle) throw Object.assign(new Error("O canal não está ao vivo."),{status:409,code:"CHANNEL_OFFLINE"});
-    savedName=liveTitle.slice(0,100);
-  }
-
-  // O título é enviado à Twitch; não fica apenas como rótulo interno do histórico.
+  const savedName=displayName?.trim().split(String.fromCharCode(13)).join(" ").split(String.fromCharCode(10)).join(" ").trim().slice(0,100) || "Clip da live";
   const query=new URLSearchParams({
     broadcaster_id:current.twitch_user_id,
-    has_delay:String(hasDelay),
-    title:savedName
+    has_delay:String(hasDelay)
   });
-  const result=await request<{data:Array<{id:string;edit_url:string;title?:string}>}>(`${HELIX}/clips?${query}`,{
+  // A API de criação responde com HTTP 202 e o ID do clip solicitado.
+  // 12s deixa uma pequena margem antes do limite de 15s do customapi do StreamElements.
+  const result=await request<{data:Array<{id:string;edit_url:string}>}>(`${HELIX}/clips?${query}`,{
     method:"POST",headers
-  },9_000);
+  },12_000);
   const clip=result.data[0];
   if(clip) await pool.query("INSERT INTO clips(user_id,twitch_clip_id,edit_url,display_name) VALUES($1,$2,$3,$4)",[userId,clip.id,clip.edit_url,savedName]);
   return {...result,data:result.data.map(item=>({...item,display_name:savedName}))};
