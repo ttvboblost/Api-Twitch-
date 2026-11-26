@@ -7,7 +7,7 @@ import session from "express-session";
 import connectPgSimple from "connect-pg-simple";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
-import { config, twitchConfigured } from "./config.js";
+import { config, twitchConfigured, twitchConfigStatus } from "./config.js";
 import { pool, initializeDatabase } from "./db.js";
 import { authorizationUrl, authorize, connectionStatus, createClip, findClip, disconnectTwitch } from "./twitch.js";
 
@@ -53,7 +53,7 @@ async function requireApiKey(req:Request,res:Response,next:NextFunction){
 declare global { namespace Express { interface Request { apiUserId?:number; } } }
 
 app.get("/",(_req,res)=>res.sendFile(path.resolve("public/index.html")));
-app.get("/health",(_req,res)=>res.json({status:"ok",time:new Date().toISOString()}));
+app.get("/health",(_req,res)=>res.json({status:"ok",time:new Date().toISOString(),integrations:{twitch:{configured:twitchConfigured,...twitchConfigStatus}}}));
 app.get("/docs",(_req,res)=>res.type("text").send([
  "POST /api/register { email, password }","POST /api/login { email, password }","POST /api/logout",
  "GET /api/me","GET /auth/twitch (login required)","GET /auth/twitch/callback",
