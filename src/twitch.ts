@@ -147,7 +147,7 @@ export async function connectionStatus(userId: number) {
 export async function disconnectTwitch(userId:number) {
   await pool.query("DELETE FROM twitch_accounts WHERE user_id=$1",[userId]);
 }
-export async function createClip(userId:number,hasDelay=false,displayName?:string,timeoutMs=10_000) {
+async function createClipOnce(userId:number,hasDelay=false,displayName?:string,timeoutMs=10_000) {
   // Apply one deadline to token refresh + clip creation. Nightbot and
   // StreamElements measure the complete URL fetch against their own proxy limits.
   const deadline=Date.now()+timeoutMs;
@@ -176,6 +176,31 @@ export async function createClip(userId:number,hasDelay=false,displayName?:strin
   }
   return {...result,data:result.data.map(item=>({...item,display_name:savedName}))};
 }
+
+type ClipCreationResult = Awaited<ReturnType<typeof createClipOnce>>;
+const recentClipCreations = new Map<number,{promise:Promise<ClipCreationResult>;expiresAt:number}>();
+
+// Nightbot, StreamElements e Wizebot podem disparar o mesmo comando quase juntos.
+// Compartilhar a mesma criação evita que a Twitch aceite um bot e bloqueie os demais
+// com o limite específico do endpoint Create Clip.
+export function createClip(userId:number,hasDelay=false,displayName?:string,timeoutMs=10_000):Promise<ClipCreationResult> {
+  const now=Date.now();
+  const recent=recentClipCreations.get(userId);
+  if(recent && recent.expiresAt>now) return recent.promise;
+
+  const entry:{promise:Promise<ClipCreationResult>;expiresAt:number}={
+    promise:Promise.resolve(null as unknown as ClipCreationResult),
+    expiresAt:Number.POSITIVE_INFINITY
+  };
+  entry.promise=createClipOnce(userId,hasDelay,displayName,timeoutMs);
+  recentClipCreations.set(userId,entry);
+  void entry.promise.then(
+    ()=>{entry.expiresAt=Date.now()+10_000;},
+    ()=>{if(recentClipCreations.get(userId)===entry) recentClipCreations.delete(userId);}
+  );
+  return entry.promise;
+}
+
 export async function findClip(userId:number,id:string) {
   const owned=await pool.query("SELECT 1 FROM clips WHERE user_id=$1 AND twitch_clip_id=$2",[userId,id]);
   if(!owned.rowCount) throw Object.assign(new Error("Clip não encontrado nesta conta."),{status:404});
