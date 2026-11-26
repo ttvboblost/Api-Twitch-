@@ -204,7 +204,7 @@ app.post("/api/clips/create",requireUrlApiKey,async(req,res,next)=>{
   const result=await createClip(req.apiUserId!,false,typeof req.query.name==="string"?req.query.name:undefined);
   const clip=result.data[0]??null;
   if(!clip)return res.status(200).json({status:"KO",text_to_return:"Não foi possível criar o clip. Confirme se o canal está ao vivo e tente novamente."});
-  const name=typeof req.query.name==="string"&&req.query.name.trim()?req.query.name.trim().slice(0,100):"Clip da live";
+  const name=String(clip.display_name||"Clip da live").replace(/[\\r\\n]+/g," ").trim();
   return res.status(200).json({status:"OK",text_to_return:"🎬 BOB LOST CLIPS | Clip capturado: "+name+" | https://clips.twitch.tv/"+clip.id});
  }catch(e){next(e);}
 });
