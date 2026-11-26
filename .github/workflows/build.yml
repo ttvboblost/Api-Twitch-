@@ -93,7 +93,10 @@ jobs:
           await expectStatus("/api/keys", "GET", null, 401);
           await expectStatus("/api/clips", "GET", null, 401);
           await expectStatus("/auth/twitch", "GET", null, 401);
-          await expectStatus("/api/clips/create", "GET", null, 401);
+          const noKeyChatResponse = await fetch(base + "/api/clips/create", { cache: "no-store" });
+          const noKeyChatText = await noKeyChatResponse.text();
+          if (noKeyChatResponse.status !== 200 || !noKeyChatText.includes("chave API")) throw new Error("StreamElements deve receber erro legível em texto quando a chave estiver ausente.");
+          console.log("PASS StreamElements readable response for missing API key");
           await expectStatus("/api/keys", "POST", { label: "CI" }, 401);
           await expectStatus("/api/clips/create", "POST", {}, 401);
           await expectStatus("/api/register", "POST", { email: "invalido", password: "123" }, 400);
@@ -104,7 +107,8 @@ jobs:
           if (bearerCheck.status !== 401) throw new Error("Bearer inválido deveria ser rejeitado após consultar a tabela de chaves.");
           console.log("PASS database-backed API key rejection");
           const queryKeyCheck = await fetch(base + "/api/clips/create?key=" + invalidKey, { cache: "no-store" });
-          if (queryKeyCheck.status !== 401) throw new Error("Chave de URL inválida deveria ser rejeitada.");
-          console.log("PASS database-backed bot URL key rejection");
+          const queryKeyText = await queryKeyCheck.text();
+          if (queryKeyCheck.status !== 200 || !queryKeyText.includes("chave API inválida")) throw new Error("Chave de URL inválida deve retornar instrução legível para o chat.");
+          console.log("PASS database-backed bot URL key rejection with chat-readable error");
           console.log("All deployed smoke tests passed.");
           NODE
