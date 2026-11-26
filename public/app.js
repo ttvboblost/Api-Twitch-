@@ -84,7 +84,7 @@ refresh();
 
 const botLabels={Nightbot:"Integração Nightbot",StreamElements:"Integração StreamElements",Wizebot:"Integração Wizebot"};
 const botKeyState={};
-function botEndpoint(bot){return bot==="Nightbot"?"/api/clips/nightbot":bot==="StreamElements"?"/api/clips/streamelements":"/api/clips/create?integration=wizebot";}
+function botEndpoint(bot){return bot==="Nightbot"?"/api/clips/nightbot":bot==="StreamElements"?"/api/clips/streamelements":"/api/clips/wizebot";}
 function botCommand(bot,key){
  const endpoint=botEndpoint(bot),separator=endpoint.includes("?")?"&":"?";
  const url=location.origin+endpoint+separator+"key="+encodeURIComponent(key);
