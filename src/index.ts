@@ -270,7 +270,7 @@ async function wizebotPostHandler(req:Request,res:Response){
   return res.status(200).json({status:"OK",text_to_return:"🎬 BOB LOST CLIPS | Clip capturado: "+name+" | https://clips.twitch.tv/"+clip.id});
  }catch(error){
   const err=error as {status?:number;code?:string};
-  console.error(JSON.stringify({event:"clip_command",integration:"wizebot",userId:req.apiUserId,outcome:"failed",status:err.status??500,code:err.code??"INTERNAL_ERROR",transport:"POST"}));
+  console.error(JSON.stringify({event:"clip_command",integration:"wizebot",userId:req.apiUserId,outcome:"failed",status:err.status??500,code:err.code??"INTERNAL_ERROR",twitchMessage:err.twitchMessage??null,rateLimit:err.rateLimit??null,transport:"POST"}));
   return res.status(200).json({status:"KO",text_to_return:clipCommandErrorText(error)});
  }
 }
@@ -293,7 +293,7 @@ function createChatClipHandler(integration:string,timeoutMs:number){
   }catch(error){
    const err=error as {status?:number;code?:string};
    const errorName=error instanceof Error ? error.name : "INTERNAL_ERROR";
-   console.error(JSON.stringify({event:"clip_command",integration,userId,outcome:"failed",status:err.status??500,code:err.code??errorName,durationMs:Date.now()-startedAt}));
+   console.error(JSON.stringify({event:"clip_command",integration,userId,outcome:"failed",status:err.status??500,code:err.code??errorName,twitchMessage:err.twitchMessage??null,rateLimit:err.rateLimit??null,durationMs:Date.now()-startedAt}));
    return res.status(200).type("text").send(clipCommandErrorText(error));
   }
  };
