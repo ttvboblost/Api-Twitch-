@@ -66,7 +66,7 @@ app.get("/docs",(_req,res)=>res.type("text").send([
  "GET /api/me","GET /auth/twitch (login required)","GET /auth/twitch/callback",
  "GET /api/auth/status (login required)","DELETE /api/auth/twitch",
  "POST /api/keys { label? } (login required; key shown once)","GET /api/keys","DELETE /api/keys/:id",
- "POST /api/clips (Bearer API_KEY; { hasDelay? })","GET /api/clips (Bearer API_KEY)","GET /api/clips/:id (Bearer API_KEY)"
+ "POST /api/clips (Bearer API_KEY; { hasDelay? })","GET /api/clips/create?key=API_KEY (URL para bots HTTP)","GET /api/clips (Bearer API_KEY)","GET /api/clips/:id (Bearer API_KEY)"
 ].join("\n")));
 
 app.post("/api/register",async(req,res,next)=>{
