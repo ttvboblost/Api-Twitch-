@@ -81,13 +81,16 @@ export async function disconnectTwitch(userId:number) {
 }
 export async function createClip(userId:number,hasDelay=false,displayName?:string) {
   const current=await validAccount(userId);
+  const headers={"Client-Id":config.TWITCH_CLIENT_ID!,Authorization:`Bearer ${current.access_token}`};
+  const live=await request<{data:Array<{title:string}>}>(`${HELIX}/streams?user_id=${encodeURIComponent(current.twitch_user_id)}`,{headers});
+  const savedName=displayName?.trim().slice(0,100)||live.data[0]?.title||"Clip da live";
   const query=new URLSearchParams({broadcaster_id:current.twitch_user_id,has_delay:String(hasDelay)});
   const result=await request<{data:Array<{id:string;edit_url:string}>}>(`${HELIX}/clips?${query}`,{
-    method:"POST",headers:{"Client-Id":config.TWITCH_CLIENT_ID!,Authorization:`Bearer ${current.access_token}`}
+    method:"POST",headers
   });
   const clip=result.data[0];
-  if(clip) await pool.query("INSERT INTO clips(user_id,twitch_clip_id,edit_url,display_name) VALUES($1,$2,$3,$4)",[userId,clip.id,clip.edit_url,displayName?.trim()||null]);
-  return result;
+  if(clip) await pool.query("INSERT INTO clips(user_id,twitch_clip_id,edit_url,display_name) VALUES($1,$2,$3,$4)",[userId,clip.id,clip.edit_url,savedName]);
+  return {...result,data:result.data.map(item=>({...item,display_name:savedName}))};
 }
 export async function findClip(userId:number,id:string) {
   const owned=await pool.query("SELECT 1 FROM clips WHERE user_id=$1 AND twitch_clip_id=$2",[userId,id]);
