@@ -23,14 +23,28 @@ function credentials() {
   if (!config.TWITCH_CLIENT_ID || !config.TWITCH_CLIENT_SECRET) throw new Error("Configure TWITCH_CLIENT_ID e TWITCH_CLIENT_SECRET.");
   return { clientId: config.TWITCH_CLIENT_ID, clientSecret: config.TWITCH_CLIENT_SECRET };
 }
-async function request<T>(url: string, init: RequestInit = {}): Promise<T> {
-  const response = await fetch(url, init);
-  const body = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const message = (body as { message?: string }).message ?? `Twitch HTTP ${response.status}`;
-    throw Object.assign(new Error(message), { status: response.status });
+async function request<T>(url: string, init: RequestInit = {}, timeoutMs = 8_000): Promise<T> {
+  try {
+    const response = await fetch(url, {
+      ...init,
+      signal: init.signal ?? AbortSignal.timeout(timeoutMs)
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const message = (body as { message?: string }).message ?? `Twitch HTTP ${response.status}`;
+      throw Object.assign(new Error(message), { status: response.status, code: `TWITCH_HTTP_${response.status}` });
+    }
+    return body as T;
+  } catch (error) {
+    const cause = error as { name?: string; message?: string };
+    if (cause.name === "TimeoutError" || cause.name === "AbortError") {
+      throw Object.assign(new Error("A Twitch demorou para responder à solicitação."), {
+        status: 504,
+        code: "TWITCH_TIMEOUT"
+      });
+    }
+    throw error;
   }
-  return body as T;
 }
 
 export function authorizationUrl(state: string) {
@@ -82,12 +96,27 @@ export async function disconnectTwitch(userId:number) {
 export async function createClip(userId:number,hasDelay=false,displayName?:string) {
   const current=await validAccount(userId);
   const headers={"Client-Id":config.TWITCH_CLIENT_ID!,Authorization:`Bearer ${current.access_token}`};
-  const live=await request<{data:Array<{title:string}>}>(`${HELIX}/streams?user_id=${encodeURIComponent(current.twitch_user_id)}`,{headers});
-  const savedName=displayName?.trim().slice(0,100)||live.data[0]?.title||"Clip da live";
-  const query=new URLSearchParams({broadcaster_id:current.twitch_user_id,has_delay:String(hasDelay)});
-  const result=await request<{data:Array<{id:string;edit_url:string}>}>(`${HELIX}/clips?${query}`,{
-    method:"POST",headers
+  const requestedName=displayName?.trim().replace(/\\s+/g," ").slice(0,100) || "";
+  let savedName=requestedName;
+
+  // Só consulta a live quando o usuário não informou um nome.
+  // Isso elimina uma chamada à Twitch no comando !clip nome.
+  if(!savedName){
+    const live=await request<{data:Array<{title:string}>}>(`${HELIX}/streams?user_id=${encodeURIComponent(current.twitch_user_id)}`,{headers},4_000);
+    const liveTitle=live.data[0]?.title?.trim();
+    if(!liveTitle) throw Object.assign(new Error("O canal não está ao vivo."),{status:409,code:"CHANNEL_OFFLINE"});
+    savedName=liveTitle.slice(0,100);
+  }
+
+  // O título é enviado à Twitch; não fica apenas como rótulo interno do histórico.
+  const query=new URLSearchParams({
+    broadcaster_id:current.twitch_user_id,
+    has_delay:String(hasDelay),
+    title:savedName
   });
+  const result=await request<{data:Array<{id:string;edit_url:string;title?:string}>}>(`${HELIX}/clips?${query}`,{
+    method:"POST",headers
+  },9_000);
   const clip=result.data[0];
   if(clip) await pool.query("INSERT INTO clips(user_id,twitch_clip_id,edit_url,display_name) VALUES($1,$2,$3,$4)",[userId,clip.id,clip.edit_url,savedName]);
   return {...result,data:result.data.map(item=>({...item,display_name:savedName}))};
