@@ -13,7 +13,7 @@ function envValue(...names: string[]) {
 }
 const runtimeEnv = {
   ...process.env,
-  TWITCH_CLIENT_ID: envValue("TWITCH_CLIENT_ID", "TWITCH_CLIENTID", "TWITCH_APP_ID", "VITE_TWITCH_CLIENT_ID"),
+  TWITCH_CLIENT_ID: envValue("TWITCH_CLIENT_ID", "TWITCH_CLENT_ID", "TWITCH_CLIENTID", "TWITCH_APP_ID", "VITE_TWITCH_CLIENT_ID"),
   TWITCH_CLIENT_SECRET: envValue("TWITCH_CLIENT_SECRET", "TWITCH_CLIENTSECRET", "TWITCH_APP_SECRET"),
   TWITCH_REDIRECT_URI: envValue("TWITCH_REDIRECT_URI") ?? process.env.TWITCH_REDIRECT_URI
 };
@@ -46,7 +46,7 @@ export const twitchConfigStatus = {
   clientIdPresent: Boolean(env.TWITCH_CLIENT_ID),
   clientSecretPresent: Boolean(env.TWITCH_CLIENT_SECRET),
   redirectUriPresent: Boolean(env.TWITCH_REDIRECT_URI),
-  clientIdEnvKey: matchedKey("TWITCH_CLIENT_ID", "TWITCH_CLIENTID", "TWITCH_APP_ID", "VITE_TWITCH_CLIENT_ID"),
+  clientIdEnvKey: matchedKey("TWITCH_CLIENT_ID", "TWITCH_CLENT_ID", "TWITCH_CLIENTID", "TWITCH_APP_ID", "VITE_TWITCH_CLIENT_ID"),
   clientSecretEnvKey: matchedKey("TWITCH_CLIENT_SECRET", "TWITCH_CLIENTSECRET", "TWITCH_APP_SECRET")
 };
 export const twitchConfigured = twitchConfigStatus.clientIdPresent && twitchConfigStatus.clientSecretPresent;
