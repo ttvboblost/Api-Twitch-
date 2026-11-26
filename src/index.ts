@@ -3,82 +3,152 @@ import path from "node:path";
 import express, { type Request, type Response, type NextFunction } from "express";
 import cors from "cors";
 import helmet from "helmet";
+import session from "express-session";
+import connectPgSimple from "connect-pg-simple";
+import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { config, twitchConfigured } from "./config.js";
-import { authorizationUrl, authorize, connectionStatus, createClip, findClip } from "./twitch.js";
+import { pool, initializeDatabase } from "./db.js";
+import { authorizationUrl, authorize, connectionStatus, createClip, findClip, disconnectTwitch } from "./twitch.js";
 
-const app = express();
+declare module "express-session" {
+  interface SessionData { userId?: number; oauthState?: string; oauthStartedAt?: number; }
+}
+const app=express();
+const PgStore=connectPgSimple(session);
 app.disable("x-powered-by");
 app.use(helmet());
-app.use(cors({ origin: config.CORS_ORIGIN === "*" ? true : config.CORS_ORIGIN.split(",").map(v => v.trim()) }));
-app.use(express.json({ limit: "24kb" }));
+app.use(cors({origin:config.CORS_ORIGIN==="*" ? true : config.CORS_ORIGIN.split(",").map(v=>v.trim()),credentials:true}));
+app.use(express.json({limit:"24kb"}));
 app.use(express.static(path.resolve("public")));
-const states = new Map<string, number>();
+app.use(session({
+  store:new PgStore({pool,createTableIfMissing:true,tableName:"user_sessions",ttl:7*24*60*60}),
+  secret:config.SESSION_SECRET,
+  resave:false,
+  saveUninitialized:false,
+  name:"bobclip.sid",
+  cookie:{httpOnly:true,secure:config.NODE_ENV==="production",sameSite:"lax",maxAge:7*24*60*60*1000}
+}));
 
-function apiKey(req: Request, res: Response, next: NextFunction) {
-  const value = req.header("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
-  const expected = config.API_KEY;
-  const a = Buffer.from(value), b = Buffer.from(expected);
-  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return res.status(401).json({ error: "unauthorized" });
+const emailSchema=z.string().trim().email().max(254).transform(v=>v.toLowerCase());
+const passwordSchema=z.string().min(10).max(128);
+function requireLogin(req:Request,res:Response,next:NextFunction){
+  if(!req.session.userId) return res.status(401).json({error:"login_required",message:"Entre na sua conta para continuar."});
   next();
 }
+function digest(value:string){return crypto.createHash("sha256").update(value).digest("hex");}
+async function requireApiKey(req:Request,res:Response,next:NextFunction){
+  try{
+    const key=req.header("authorization")?.replace(/^Bearer\\s+/i,"") ?? "";
+    if(!key.startsWith("blc_")) return res.status(401).json({error:"invalid_api_key"});
+    const result=await pool.query("SELECT id,user_id FROM api_keys WHERE key_hash=$1",[digest(key)]);
+    if(!result.rowCount) return res.status(401).json({error:"invalid_api_key"});
+    req.apiUserId=Number(result.rows[0].user_id);
+    await pool.query("UPDATE api_keys SET last_used_at=NOW() WHERE id=$1",[result.rows[0].id]);
+    next();
+  }catch(e){next(e);}
+}
+declare global { namespace Express { interface Request { apiUserId?:number; } } }
 
-app.get("/", (_req, res) => res.sendFile(path.resolve("public/index.html")));
-app.get("/health", (_req, res) => res.json({ status: "ok", time: new Date().toISOString() }));
-app.get("/docs", (_req, res) => res.type("text").send([
-  "GET /health", "GET /auth/twitch", "GET /auth/twitch/callback",
-  "GET /api/auth/status (Bearer API_KEY)", "POST /api/clips (Bearer API_KEY; { hasDelay? })",
-  "GET /api/clips/:id (Bearer API_KEY)", "",
-  "POST /api/clips cria um clip da transmissão ao vivo da conta autorizada.",
-  "A Twitch processa clips de forma assíncrona; consulte GET /api/clips/:id."
+app.get("/",(_req,res)=>res.sendFile(path.resolve("public/index.html")));
+app.get("/health",(_req,res)=>res.json({status:"ok",time:new Date().toISOString()}));
+app.get("/docs",(_req,res)=>res.type("text").send([
+ "POST /api/register { email, password }","POST /api/login { email, password }","POST /api/logout",
+ "GET /api/me","GET /auth/twitch (login required)","GET /auth/twitch/callback",
+ "GET /api/auth/status (login required)","DELETE /api/auth/twitch",
+ "POST /api/keys { label? } (login required; key shown once)","GET /api/keys","DELETE /api/keys/:id",
+ "POST /api/clips (Bearer API_KEY; { hasDelay? })","GET /api/clips (Bearer API_KEY)","GET /api/clips/:id (Bearer API_KEY)"
 ].join("\n")));
 
-app.get("/auth/twitch", (_req, res, next) => {
-  try {
-    if (!twitchConfigured) return res.status(503).json({ error: "twitch_not_configured", message: "Configure as credenciais Twitch no ambiente." });
-    const state = crypto.randomBytes(32).toString("hex");
-    states.set(state, Date.now() + 600_000);
-    res.redirect(authorizationUrl(state));
-  } catch (e) { next(e); }
+app.post("/api/register",async(req,res,next)=>{
+ try{
+  const parsed=z.object({email:emailSchema,password:passwordSchema}).strict().safeParse(req.body);
+  if(!parsed.success) return res.status(400).json({error:"validation_error",details:parsed.error.flatten()});
+  const hash=await bcrypt.hash(parsed.data.password,12);
+  const user=await pool.query("INSERT INTO users(email,password_hash) VALUES($1,$2) RETURNING id,email,created_at",[parsed.data.email,hash]);
+  req.session.userId=Number(user.rows[0].id);
+  return res.status(201).json({user:user.rows[0]});
+ }catch(e){
+  if((e as {code?:string}).code==="23505") return res.status(409).json({error:"email_already_registered"});
+  next(e);
+ }
+});
+app.post("/api/login",async(req,res,next)=>{
+ try{
+  const parsed=z.object({email:emailSchema,password:z.string().min(1).max(128)}).strict().safeParse(req.body);
+  if(!parsed.success) return res.status(400).json({error:"validation_error",details:parsed.error.flatten()});
+  const result=await pool.query("SELECT id,email,password_hash,created_at FROM users WHERE email=$1",[parsed.data.email]);
+  if(!result.rowCount || !(await bcrypt.compare(parsed.data.password,result.rows[0].password_hash))) return res.status(401).json({error:"invalid_credentials"});
+  req.session.userId=Number(result.rows[0].id);
+  return res.json({user:{id:result.rows[0].id,email:result.rows[0].email,created_at:result.rows[0].created_at}});
+ }catch(e){next(e);}
+});
+app.post("/api/logout",(req,res)=>req.session.destroy(err=>{if(err)return res.status(500).json({error:"logout_failed"});res.clearCookie("bobclip.sid");res.json({ok:true});}));
+app.get("/api/me",requireLogin,async(req,res,next)=>{
+ try{const r=await pool.query("SELECT id,email,created_at FROM users WHERE id=$1",[req.session.userId]);res.json({user:r.rows[0]??null});}catch(e){next(e);}
 });
 
-app.get("/auth/twitch/callback", async (req, res, next) => {
-  try {
-    if (req.query.error) return res.status(400).json({ error: "authorization_denied", detail: req.query.error_description ?? req.query.error });
-    const state = String(req.query.state ?? "");
-    const expiry = states.get(state);
-    states.delete(state);
-    for (const [key, time] of states) if (time < Date.now()) states.delete(key);
-    if (!expiry || expiry < Date.now()) return res.status(400).json({ error: "invalid_state", message: "OAuth state ausente, inválido ou expirado." });
-    const code = String(req.query.code ?? "");
-    if (!code) return res.status(400).json({ error: "missing_code" });
-    const user = await authorize(code);
-    res.json({ connected: true, user, message: "Twitch conectada." });
-  } catch (e) { next(e); }
+app.get("/auth/twitch",requireLogin,(_req,res,next)=>{
+ try{
+  if(!twitchConfigured) return res.status(503).json({error:"twitch_not_configured"});
+  const state=crypto.randomBytes(32).toString("hex");
+  _req.session.oauthState=state;_req.session.oauthStartedAt=Date.now();
+  _req.session.save(err=>{if(err)return next(err);res.redirect(authorizationUrl(state));});
+ }catch(e){next(e);}
+});
+app.get("/auth/twitch/callback",async(req,res,next)=>{
+ try{
+  if(req.query.error) return res.status(400).json({error:"authorization_denied",detail:req.query.error_description??req.query.error});
+  const state=String(req.query.state??"");
+  if(!req.session.userId || !req.session.oauthState || !crypto.timingSafeEqual(Buffer.from(state),Buffer.from(req.session.oauthState)) || Date.now()-(req.session.oauthStartedAt??0)>600000)
+   return res.status(400).json({error:"invalid_state",message:"Faça login e tente conectar a Twitch novamente."});
+  const code=String(req.query.code??"");
+  if(!code)return res.status(400).json({error:"missing_code"});
+  const user=await authorize(req.session.userId,code);
+  delete req.session.oauthState;delete req.session.oauthStartedAt;
+  res.redirect("/?twitch=connected");
+ }catch(e){next(e);}
+});
+app.get("/api/auth/status",requireLogin,async(req,res,next)=>{try{res.json(await connectionStatus(req.session.userId!));}catch(e){next(e);}});
+app.delete("/api/auth/twitch",requireLogin,async(req,res,next)=>{try{await disconnectTwitch(req.session.userId!);res.json({disconnected:true});}catch(e){next(e);}});
+
+app.post("/api/keys",requireLogin,async(req,res,next)=>{
+ try{
+  const parsed=z.object({label:z.string().trim().min(1).max(60).optional()}).strict().safeParse(req.body??{});
+  if(!parsed.success)return res.status(400).json({error:"validation_error",details:parsed.error.flatten()});
+  const raw="blc_"+crypto.randomBytes(32).toString("hex");
+  const saved=await pool.query("INSERT INTO api_keys(user_id,label,key_hash,key_prefix) VALUES($1,$2,$3,$4) RETURNING id,label,key_prefix,created_at",
+   [req.session.userId,parsed.data.label??"Minha API",digest(raw),raw.slice(0,12)]);
+  res.status(201).json({key:raw,apiKey:saved.rows[0],warning:"Copie esta chave agora. Ela não poderá ser exibida novamente."});
+ }catch(e){next(e);}
+});
+app.get("/api/keys",requireLogin,async(req,res,next)=>{
+ try{const r=await pool.query("SELECT id,label,key_prefix,created_at,last_used_at FROM api_keys WHERE user_id=$1 ORDER BY created_at DESC",[req.session.userId]);res.json({keys:r.rows});}catch(e){next(e);}
+});
+app.delete("/api/keys/:id",requireLogin,async(req,res,next)=>{
+ try{const r=await pool.query("DELETE FROM api_keys WHERE id=$1 AND user_id=$2 RETURNING id",[req.params.id,req.session.userId]);if(!r.rowCount)return res.status(404).json({error:"key_not_found"});res.json({revoked:true});}catch(e){next(e);}
 });
 
-app.get("/api/auth/status", apiKey, (_req, res) => res.json(connectionStatus()));
-const schema = z.object({ hasDelay: z.boolean().optional() }).strict();
-
-app.post("/api/clips", apiKey, async (req, res, next) => {
-  try {
-    const parsed = schema.safeParse(req.body ?? {});
-    if (!parsed.success) return res.status(400).json({ error: "validation_error", details: parsed.error.flatten() });
-    const result = await createClip(parsed.data.hasDelay ?? false);
-    return res.status(202).json({ status: "processing", clip: result.data[0] ?? null, message: "A Twitch está processando o clip. Use o ID retornado para consultar." });
-  } catch (e) { next(e); }
+const clipSchema=z.object({hasDelay:z.boolean().optional()}).strict();
+app.post("/api/clips",requireApiKey,async(req,res,next)=>{
+ try{
+  const parsed=clipSchema.safeParse(req.body??{});
+  if(!parsed.success)return res.status(400).json({error:"validation_error",details:parsed.error.flatten()});
+  const result=await createClip(req.apiUserId!,parsed.data.hasDelay??false);
+  return res.status(202).json({status:"processing",clip:result.data[0]??null,message:"A Twitch está processando o clip. Consulte novamente pelo ID."});
+ }catch(e){next(e);}
+});
+app.get("/api/clips",requireApiKey,async(req,res,next)=>{
+ try{const r=await pool.query("SELECT twitch_clip_id,edit_url,created_at FROM clips WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100",[req.apiUserId]);res.json({clips:r.rows});}catch(e){next(e);}
+});
+app.get("/api/clips/:id",requireApiKey,async(req,res,next)=>{
+ try{const result=await findClip(req.apiUserId!,req.params.id);res.json({ready:result.data.length>0,clips:result.data});}catch(e){next(e);}
+});
+app.use((error:unknown,_req:Request,res:Response,_next:NextFunction)=>{
+ const err=error as {message?:string;status?:number};
+ res.status(err.status&&err.status>=400&&err.status<600?err.status:500).json({error:"request_failed",message:err.message??"Erro interno."});
 });
 
-app.get("/api/clips/:id", apiKey, async (req, res, next) => {
-  try {
-    const result = await findClip(req.params.id);
-    return res.json({ ready: result.data.length > 0, clips: result.data });
-  } catch (e) { next(e); }
-});
-
-app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
-  const err = error as { message?: string; status?: number };
-  res.status(err.status && err.status >= 400 && err.status < 600 ? err.status : 500).json({ error: "request_failed", message: err.message ?? "Erro interno." });
-});
-
-app.listen(config.PORT, config.HOST, () => console.log(`API Twitch Clips em http://${config.HOST}:${config.PORT}`));
+initializeDatabase().then(()=>{
+ app.listen(config.PORT,config.HOST,()=>console.log(`Bob Lost Clip em http://${config.HOST}:${config.PORT}`));
+}).catch(error=>{console.error("Falha ao iniciar banco de dados:",error);process.exit(1);});
