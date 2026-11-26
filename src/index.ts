@@ -156,7 +156,8 @@ app.get("/api/clips/create",requireUrlApiKey,async(req,res,next)=>{
   return res.status(200).type("text").send("https://clips.twitch.tv/"+clip.id);
  }catch(e){next(e);}
 });
-\napp.get("/api/clips",requireApiKey,async(req,res,next)=>{
+
+app.get("/api/clips",requireApiKey,async(req,res,next)=>{
  try{const r=await pool.query("SELECT twitch_clip_id,edit_url,created_at FROM clips WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100",[req.apiUserId]);res.json({clips:r.rows});}catch(e){next(e);}
 });
 app.get("/api/clips/:id",requireApiKey,async(req,res,next)=>{
