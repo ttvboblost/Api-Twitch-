@@ -79,4 +79,4 @@ app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
   res.status(err.status && err.status >= 400 && err.status < 600 ? err.status : 500).json({ error: "request_failed", message: err.message ?? "Erro interno." });
 });
 
-app.listen(config.PORT, config.HOST, () => console.log(\`API Twitch Clips em http://\${config.HOST}:\${config.PORT}\`));
+app.listen(config.PORT, config.HOST, () => console.log(`API Twitch Clips em http://${config.HOST}:${config.PORT}`));
