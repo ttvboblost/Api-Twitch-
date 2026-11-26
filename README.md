@@ -1,4 +1,4 @@
-# Bob Lost Clip
+# Bob Lost Clips
 
 Plataforma multiusuário para criar clips da Twitch por comandos em bots. Cada conta conecta sua própria Twitch, usa chaves de API individuais e acessa somente seus próprios clips.
 
@@ -42,7 +42,7 @@ Não publique nem compartilhe segredos. Guarde uma cópia segura de `TOKEN_ENCRY
 | POST | /api/clips/create?key=... | API key na URL; resposta JSON para ação API call do WizeBot |
 
 ## Configurar um bot
-1. Entre no Bob Lost Clip e conecte sua conta Twitch.
+1. Entre no Bob Lost Clips e conecte sua conta Twitch.
 2. Abra **Integrações** e gere uma chave exclusiva para o bot desejado.
 3. Copie a URL ou o comando exibido no painel e cadastre-o no comando personalizado do bot.
 4. Teste o comando durante uma transmissão ao vivo.
