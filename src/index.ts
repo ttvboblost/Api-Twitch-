@@ -23,10 +23,10 @@ app.use(helmet());
 app.use(cors({origin:config.CORS_ORIGIN==="*" ? true : config.CORS_ORIGIN.split(",").map(v=>v.trim()),credentials:true}));
 app.use(express.json({limit:"24kb"}));
 // A rota administrativa não faz parte do produto público. Bloquear antes dos arquivos estáticos.
-app.all(/^\\/admin(?:\\/.*)?$/i,(_req,res)=>{
+app.all(/^\/admin(?:\/.*)?$/i,(_req,res)=>{
   res.status(404).type("text").send("404 - Página não encontrada");
 });
-app.all(/^\\/admin\\.html$/i,(_req,res)=>{
+app.all(/^\/admin\.html$/i,(_req,res)=>{
   res.status(404).type("text").send("404 - Página não encontrada");
 });
 app.use(express.static(path.resolve("public")));
