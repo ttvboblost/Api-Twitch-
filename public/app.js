@@ -100,7 +100,7 @@ document.querySelectorAll(".bot-key").forEach(button=>button.addEventListener("c
   let urlVisible=false;target.querySelector(".reveal-url").onclick=()=>{urlVisible=!urlVisible;target.querySelector(".bot-url").value=urlVisible?url:"••••••••••••••••••••••••••••";target.querySelector(".reveal-url").textContent=urlVisible?"Ocultar URL":"Mostrar URL";};
   target.querySelector(".copy-url").onclick=()=>navigator.clipboard.writeText(url).then(()=>alert("URL copiada."));
   const command=document.createElement("div");command.className="code";
-  const actualCommand=bot==="Wizebot"?"$urlcall("+url+",0,0)":"$(urlfetch "+url+")";
+  const actualCommand=bot==="Wizebot"?"$urlcall("+url+"&name=$urlencode($(message_clear)),0,0)":bot==="Nightbot"?"$(urlfetch "+url+"&name=$(querystring))":"$(urlfetch "+url+"&name=$(queryescape $(1:)))";
   command.textContent="••••••••••••••••••••••••••••••••";
   target.appendChild(command);
   const revealCommand=document.createElement("button");revealCommand.className="btn";revealCommand.textContent="Mostrar comando";let commandVisible=false;revealCommand.onclick=()=>{commandVisible=!commandVisible;command.textContent=commandVisible?actualCommand:"••••••••••••••••••••••••••••••••";revealCommand.textContent=commandVisible?"Ocultar comando":"Mostrar comando";};target.appendChild(revealCommand);
