@@ -35,6 +35,8 @@ export async function initializeDatabase() {
       label TEXT NOT NULL DEFAULT 'Minha API',
       key_hash TEXT NOT NULL UNIQUE,
       key_prefix TEXT NOT NULL,
+      key_encrypted TEXT,
+      is_hidden BOOLEAN NOT NULL DEFAULT FALSE,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       last_used_at TIMESTAMPTZ
     );
@@ -52,4 +54,5 @@ export async function initializeDatabase() {
   // Migrações aditivas e idempotentes. Nunca sobrescrever preferências dos usuários
   // durante a inicialização do serviço.
   await pool.query(`ALTER TABLE clips ADD COLUMN IF NOT EXISTS display_name TEXT; ALTER TABLE users ADD COLUMN IF NOT EXISTS locale TEXT DEFAULT NULL; ALTER TABLE users ADD COLUMN IF NOT EXISTS country_code TEXT; ALTER TABLE users ALTER COLUMN locale DROP NOT NULL; ALTER TABLE users ALTER COLUMN locale DROP DEFAULT;`);
+  await pool.query(`ALTER TABLE api_keys ADD COLUMN IF NOT EXISTS key_encrypted TEXT; ALTER TABLE api_keys ADD COLUMN IF NOT EXISTS is_hidden BOOLEAN NOT NULL DEFAULT FALSE;`);
 }
