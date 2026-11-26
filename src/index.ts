@@ -15,6 +15,8 @@ declare module "express-session" {
   interface SessionData { userId?: number; oauthState?: string; oauthStartedAt?: number; }
 }
 const app=express();
+// Render termina HTTPS no proxy; confiar nele permite gravar o cookie Secure da sessão.
+app.set("trust proxy",1);
 const PgStore=connectPgSimple(session);
 app.disable("x-powered-by");
 app.use(helmet());
