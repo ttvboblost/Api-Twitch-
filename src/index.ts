@@ -87,14 +87,17 @@ async function requireChatApiKey(req:Request,res:Response,next:NextFunction){
   res.setHeader("Cache-Control","no-store, no-cache, must-revalidate, proxy-revalidate");
   res.setHeader("Pragma","no-cache");
   const key=typeof req.query.key==="string" ? req.query.key : "";
-  console.info(JSON.stringify({event:"clip_command_request",keyPresent:Boolean(key),keyFormatValid:key.startsWith("blc_")}));
+  const integrationRaw=typeof req.query.integration==="string"?req.query.integration.toLowerCase():"unknown";
+  const integration=["wizebot","nightbot","streamelements"].includes(integrationRaw)?integrationRaw:"unknown";
+  res.setHeader("X-BobLost-Integration",integration);
+  console.info(JSON.stringify({event:"clip_command_request",integration,keyPresent:Boolean(key),keyFormatValid:key.startsWith("blc_")}));
   if(!key.startsWith("blc_")){
     return res.status(200).type("text").send("BOB LOST CLIPS: chave API ausente ou inválida. Gere uma nova linha em Integrações.");
   }
   try{
     const result=await pool.query("SELECT id,user_id FROM api_keys WHERE key_hash=$1",[digest(key)]);
     if(!result.rowCount){
-      console.warn(JSON.stringify({event:"clip_command_auth",outcome:"invalid_api_key"}));
+      console.warn(JSON.stringify({event:"clip_command_auth",integration,outcome:"invalid_api_key"}));
       return res.status(200).type("text").send("BOB LOST CLIPS: chave API inválida ou antiga. Gere uma nova linha em Integrações e atualize o comando.");
     }
     const keyId=Number(result.rows[0].id);
@@ -253,19 +256,20 @@ app.post("/api/clips/create",requireUrlApiKey,async(req,res,next)=>{
 app.get("/api/clips/create",requireChatApiKey,async(req,res)=>{
  const startedAt=Date.now();
  const userId=req.apiUserId!;
+ const integration=typeof req.query.integration==="string"?req.query.integration.toLowerCase():"unknown";
  try{
   const result=await createClip(userId,false,typeof req.query.name==="string"?req.query.name:undefined);
   const clip=result.data[0]??null;
   if(!clip){
-   console.warn(JSON.stringify({event:"clip_command",userId,outcome:"not_created",durationMs:Date.now()-startedAt}));
+   console.warn(JSON.stringify({event:"clip_command",integration,userId,outcome:"not_created",durationMs:Date.now()-startedAt}));
    return res.status(200).type("text").send("BOB LOST CLIPS: a Twitch não retornou o clip. Confirme se a live está ativa e tente novamente.");
   }
-  console.info(JSON.stringify({event:"clip_command",userId,outcome:"created",clipId:clip.id,durationMs:Date.now()-startedAt}));
+  console.info(JSON.stringify({event:"clip_command",integration,userId,outcome:"created",clipId:clip.id,durationMs:Date.now()-startedAt}));
   return res.status(200).type("text").send("🎬 Clip criado com sucesso: https://clips.twitch.tv/"+clip.id);
  }catch(error){
   const err=error as {status?:number;code?:string};
   const errorName=error instanceof Error ? error.name : "INTERNAL_ERROR";
-  console.error(JSON.stringify({event:"clip_command",userId,outcome:"failed",status:err.status??500,code:err.code??errorName,durationMs:Date.now()-startedAt}));
+  console.error(JSON.stringify({event:"clip_command",integration,userId,outcome:"failed",status:err.status??500,code:err.code??errorName,durationMs:Date.now()-startedAt}));
   return res.status(200).type("text").send(clipCommandErrorText(error));
  }
 });
