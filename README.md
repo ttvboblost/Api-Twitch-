@@ -57,7 +57,7 @@ O nome do comando (por exemplo `!clip`) é definido no painel do bot. A chave na
 
 A criação de clips é assíncrona na Twitch. A API retorna o endereço do clip assim que a Twitch fornece o identificador; a página pode levar alguns instantes para ficar disponível.
 
-Para o WizeBot, use a ação **API call (URL)** com método POST e a URL gerada na aba Integrações. A resposta segue o formato JSON esperado pelo WizeBot: `{ "status": "OK", "text_to_return": "URL_DO_CLIP" }`; quando não for possível criar o clip, retorna `status: "KO"` com a explicação.
+Para um comando de chat do WizeBot, copie o texto `$urlcall(URL_GERADA,0,0)` exibido no painel e cole-o na resposta do comando personalizado. O tag `$urlcall` executa a chamada e devolve o texto retornado pela API. Para ações do tipo **API call (URL)** que enviam POST, também existe o endpoint POST, que responde no formato WizeBot `{ "status": "OK", "text_to_return": "URL_DO_CLIP" }` ou `status: "KO"` quando não for possível criar o clip.
 
 ## API com cabeçalho
 ```http
