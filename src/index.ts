@@ -105,7 +105,7 @@ async function requireChatApiKey(req:Request,res:Response,next:NextFunction){
 }
 
 function clipCommandErrorText(error:unknown){
-  const err=error as {status?:number;code?:string;message?:string};
+  const err=error as {status?:number;code?:string;message?:string;name?:string};
   const message=(err.message??"").toLowerCase();
   if(message.includes("conecte sua twitch")) return "BOB LOST CLIPS: conecte sua conta Twitch no painel antes de usar !clip.";
   if(err.status===401) return "BOB LOST CLIPS: conexão Twitch expirada ou sem autorização. Reconecte a Twitch no painel.";
@@ -114,6 +114,7 @@ function clipCommandErrorText(error:unknown){
   if(err.status===429) return "BOB LOST CLIPS: limite temporário da Twitch atingido. Tente novamente em instantes.";
   if(err.status===400) return "BOB LOST CLIPS: a Twitch recusou os dados do clip. Tente um nome mais curto e sem caracteres incomuns.";
   if(err.status===504||err.code==="TWITCH_TIMEOUT"||message.includes("timeout")) return "BOB LOST CLIPS: a Twitch demorou para responder. Tente o comando novamente.";
+  if(err.name==="TypeError"||message.includes("fetch failed")||message.includes("network")) return "BOB LOST CLIPS: não foi possível alcançar a Twitch agora. Tente novamente em instantes.";
   return "BOB LOST CLIPS: não foi possível criar o clip agora. A equipe técnica registrou o erro; tente novamente.";
 }
 
@@ -259,7 +260,8 @@ app.get("/api/clips/create",requireChatApiKey,async(req,res)=>{
   console.info(JSON.stringify({event:"clip_command",userId,outcome:"created",clipId:clip.id,durationMs:Date.now()-startedAt}));
   return res.status(200).type("text").send("🎬 BOB LOST CLIPS | Clip capturado: "+name+" | https://clips.twitch.tv/"+clip.id);
  }catch(error){
-  const err=error as {status?:number;code?:string};
+  const errorName=error instanceof Error ? error.name : "INTERNAL_ERROR";
+  console.error(JSON.stringify({event:"clip_command",userId,outcome:"failed",status:err.status??500,code:err.code??errorName,durationMs:Date.now()-startedAt}));
   console.error(JSON.stringify({event:"clip_command",userId,outcome:"failed",status:err.status??500,code:err.code??"INTERNAL_ERROR",durationMs:Date.now()-startedAt}));
   return res.status(200).type("text").send(clipCommandErrorText(error));
  }
