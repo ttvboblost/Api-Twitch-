@@ -97,6 +97,7 @@ jobs:
           const noKeyChatResponse = await fetch(base + "/api/clips/create", { cache: "no-store" });
           const noKeyChatText = await noKeyChatResponse.text();
           if (noKeyChatResponse.status !== 200 || !noKeyChatText.includes("chave API")) throw new Error("StreamElements deve receber erro legível em texto quando a chave estiver ausente.");
+          if (!(noKeyChatResponse.headers.get("cache-control") ?? "").includes("no-store")) throw new Error("A resposta de criação não pode ser armazenada em cache.");
           console.log("PASS StreamElements readable response for missing API key");
           await expectStatus("/api/keys", "POST", { label: "CI" }, 401);
           await expectStatus("/api/clips/create", "POST", {}, 401);
