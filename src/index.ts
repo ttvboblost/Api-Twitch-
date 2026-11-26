@@ -39,6 +39,13 @@ function requireLogin(req:Request,res:Response,next:NextFunction){
   next();
 }
 function digest(value:string){return crypto.createHash("sha256").update(value).digest("hex");}
+async function requireUserOrApiKey(req:Request,res:Response,next:NextFunction){
+  if(req.session.userId){
+    req.apiUserId=req.session.userId;
+    return next();
+  }
+  return requireApiKey(req,res,next);
+}
 async function requireApiKey(req:Request,res:Response,next:NextFunction){
   try{
     const key=req.header("authorization")?.replace(/^Bearer\s+/i,"") ?? "";
@@ -157,10 +164,10 @@ app.get("/api/clips/create",requireUrlApiKey,async(req,res,next)=>{
  }catch(e){next(e);}
 });
 
-app.get("/api/clips",requireApiKey,async(req,res,next)=>{
+app.get("/api/clips",requireUserOrApiKey,async(req,res,next)=>{
  try{const r=await pool.query("SELECT twitch_clip_id,edit_url,created_at FROM clips WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100",[req.apiUserId]);res.json({clips:r.rows});}catch(e){next(e);}
 });
-app.get("/api/clips/:id",requireApiKey,async(req,res,next)=>{
+app.get("/api/clips/:id",requireUserOrApiKey,async(req,res,next)=>{
  try{const result=await findClip(req.apiUserId!,req.params.id);res.json({ready:result.data.length>0,clips:result.data});}catch(e){next(e);}
 });
 app.use((error:unknown,_req:Request,res:Response,_next:NextFunction)=>{
