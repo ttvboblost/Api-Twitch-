@@ -13,6 +13,10 @@ jobs:
         with:
           node-version: 22
       - run: npm install --include=dev
+      - name: Dependency vulnerability report
+        run: |
+          npm audit --json > /tmp/npm-audit.json || true
+          node --input-type=module -e 'import fs from "node:fs"; const report=JSON.parse(fs.readFileSync("/tmp/npm-audit.json","utf8")); for (const [name,item] of Object.entries(report.vulnerabilities ?? {})) console.log(JSON.stringify({name,severity:item.severity,range:item.range,via:item.via,fixAvailable:item.fixAvailable})); console.log("Audit totals:",JSON.stringify(report.metadata?.vulnerabilities ?? {}));'
       - run: npm run build
       - run: node --check public/app.js
       - name: Smoke test deployed service
