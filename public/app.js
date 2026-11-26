@@ -46,7 +46,16 @@ document.querySelectorAll(".bot-key").forEach(button=>button.addEventListener("c
  if(button.disabled)return;
  button.disabled=true;button.textContent="Gerando...";
  try{
+  const twitch=await api("/api/auth/status");
+  if(!twitch.connected){
+   target.innerHTML='<p class="sub">Conecte sua conta Twitch antes de gerar a API deste bot.</p>';
+   button.textContent="Conectar Twitch";
+   button.disabled=false;
+   button.onclick=()=>{location.href="/auth/twitch";};
+   return;
+  }
   const result=await api("/api/keys",{method:"POST",body:JSON.stringify({label:"Integração "+bot})});
+  await loadKeys();
   const url=location.origin+"/api/clips/create?key="+encodeURIComponent(result.key);
   target.innerHTML='<p class="sub"><b>Chave exclusiva criada.</b> Copie a URL abaixo e guarde-a: ela contém sua chave privada.</p><div class="field"><label>URL para o '+escapeHtml(bot)+'</label><input readonly class="bot-url"></div><button class="btn copy-url">Copiar URL</button>';
   target.querySelector(".bot-url").value=url;
