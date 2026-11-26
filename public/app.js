@@ -2,6 +2,39 @@ const pages=[...document.querySelectorAll(".page")],nav=[...document.querySelect
 let authMode="login",currentUser=null;
 const $=id=>document.getElementById(id);
 const appShell=document.querySelector(".app"),publicHome=$("publicHome");
+const supportedLocales=["pt-BR","en","es","zh-CN","zh-TW","fr","de","it","ja","ko","ru","ar","hi"];
+const localeAliases={"pt":"pt-BR","zh":"zh-CN"};
+function detectLocale(){const candidates=[...(navigator.languages||[]),navigator.language||"pt-BR"];for(const raw of candidates){const value=String(raw);if(supportedLocales.includes(value))return value;const base=value.split("-")[0];if(localeAliases[base])return localeAliases[base];const match=supportedLocales.find(x=>x.toLowerCase()===base.toLowerCase());if(match)return match;}return "pt-BR";}
+const translations={
+"en":{"Configurações":"Settings","Preferências":"Preferences","Aparência e tema":"Appearance & theme","Aparência base":"Base appearance","Padrão do dispositivo":"Device default","Claro":"Light","Escuro":"Dark","Idioma / Language":"Language","Idioma da interface":"Interface language","Entrar":"Sign in","Criar conta":"Create account","Sair":"Sign out","Sobre":"About","Privacidade":"Privacy","Segurança":"Security","Recursos":"Features","Início":"Home","Meu painel ↗":"My dashboard ↗","Conectar Twitch ↗":"Connect Twitch ↗","Histórico de clips":"Clip history","Integrações":"Integrations","Dashboard":"Dashboard","Central de clips":"Clip center","Conectada":"Connected","Não conectada":"Not connected"},
+"es":{"Configurações":"Configuración","Preferências":"Preferencias","Aparência e tema":"Apariencia y tema","Aparência base":"Apariencia base","Padrão do dispositivo":"Predeterminado del dispositivo","Claro":"Claro","Escuro":"Oscuro","Idioma / Language":"Idioma","Idioma da interface":"Idioma de la interfaz","Entrar":"Iniciar sesión","Criar conta":"Crear cuenta","Sair":"Cerrar sesión","Sobre":"Acerca de","Privacidade":"Privacidad","Segurança":"Seguridad","Recursos":"Funciones","Início":"Inicio","Meu painel ↗":"Mi panel ↗","Histórico de clips":"Historial de clips","Integrações":"Integraciones"},
+"zh-CN":{"Configurações":"设置","Preferências":"偏好设置","Aparência e tema":"外观与主题","Aparência base":"基础外观","Padrão do dispositivo":"跟随设备","Claro":"浅色","Escuro":"深色","Idioma / Language":"语言","Idioma da interface":"界面语言","Entrar":"登录","Criar conta":"创建账户","Sair":"退出","Sobre":"关于","Privacidade":"隐私","Segurança":"安全","Recursos":"功能","Início":"首页","Meu painel ↗":"我的控制台 ↗","Histórico de clips":"剪辑历史","Integrações":"集成"},
+"zh-TW":{"Configurações":"設定","Preferências":"偏好設定","Aparência e tema":"外觀與主題","Aparência base":"基本外觀","Padrão do dispositivo":"跟隨裝置","Claro":"淺色","Escuro":"深色","Idioma / Language":"語言","Idioma da interface":"介面語言","Entrar":"登入","Criar conta":"建立帳戶","Sair":"登出","Sobre":"關於","Privacidade":"隱私","Segurança":"安全","Recursos":"功能","Início":"首頁","Meu painel ↗":"我的控制台 ↗","Histórico de clips":"剪輯紀錄","Integrações":"整合"},
+"fr":{"Configurações":"Paramètres","Preferências":"Préférences","Aparência e tema":"Apparence et thème","Aparência base":"Apparence de base","Padrão do dispositivo":"Par défaut de l’appareil","Claro":"Clair","Escuro":"Sombre","Idioma / Language":"Langue","Idioma da interface":"Langue de l’interface","Entrar":"Connexion","Criar conta":"Créer un compte","Sair":"Déconnexion","Sobre":"À propos","Privacidade":"Confidentialité","Segurança":"Sécurité","Recursos":"Fonctionnalités","Início":"Accueil","Meu painel ↗":"Mon tableau de bord ↗","Histórico de clips":"Historique des clips","Integrações":"Intégrations"},
+"de":{"Configurações":"Einstellungen","Preferências":"Präferenzen","Aparência e tema":"Darstellung und Design","Aparência base":"Grunddarstellung","Padrão do dispositivo":"Gerätestandard","Claro":"Hell","Escuro":"Dunkel","Idioma / Language":"Sprache","Idioma da interface":"Oberflächensprache","Entrar":"Anmelden","Criar conta":"Konto erstellen","Sair":"Abmelden","Sobre":"Über uns","Privacidade":"Datenschutz","Segurança":"Sicherheit","Recursos":"Funktionen","Início":"Startseite","Meu painel ↗":"Mein Dashboard ↗","Histórico de clips":"Clip-Verlauf","Integrações":"Integrationen"},
+"it":{"Configurações":"Impostazioni","Preferências":"Preferenze","Aparência e tema":"Aspetto e tema","Aparência base":"Aspetto base","Padrão do dispositivo":"Predefinito del dispositivo","Claro":"Chiaro","Escuro":"Scuro","Idioma / Language":"Lingua","Idioma da interface":"Lingua dell’interfaccia","Entrar":"Accedi","Criar conta":"Crea account","Sair":"Esci","Sobre":"Informazioni","Privacidade":"Privacy","Segurança":"Sicurezza","Recursos":"Funzionalità","Início":"Home","Meu painel ↗":"La mia dashboard ↗","Histórico de clips":"Cronologia clip","Integrações":"Integrazioni"},
+"ja":{"Configurações":"設定","Preferências":"環境設定","Aparência e tema":"外観とテーマ","Aparência base":"基本テーマ","Padrão do dispositivo":"端末の設定に従う","Claro":"ライト","Escuro":"ダーク","Idioma / Language":"言語","Idioma da interface":"表示言語","Entrar":"ログイン","Criar conta":"アカウント作成","Sair":"ログアウト","Sobre":"概要","Privacidade":"プライバシー","Segurança":"セキュリティ","Recursos":"機能","Início":"ホーム","Meu painel ↗":"マイダッシュボード ↗","Histórico de clips":"クリップ履歴","Integrações":"連携"},
+"ko":{"Configurações":"설정","Preferências":"환경설정","Aparência e tema":"모양 및 테마","Aparência base":"기본 모양","Padrão do dispositivo":"기기 기본값","Claro":"라이트","Escuro":"다크","Idioma / Language":"언어","Idioma da interface":"인터페이스 언어","Entrar":"로그인","Criar conta":"계정 만들기","Sair":"로그아웃","Sobre":"소개","Privacidade":"개인정보","Segurança":"보안","Recursos":"기능","Início":"홈","Meu painel ↗":"내 대시보드 ↗","Histórico de clips":"클립 기록","Integrações":"연동"},
+"ru":{"Configurações":"Настройки","Preferências":"Параметры","Aparência e tema":"Внешний вид и тема","Aparência base":"Основной вид","Padrão do dispositivo":"Как на устройстве","Claro":"Светлая","Escuro":"Тёмная","Idioma / Language":"Язык","Idioma da interface":"Язык интерфейса","Entrar":"Войти","Criar conta":"Создать аккаунт","Sair":"Выйти","Sobre":"О проекте","Privacidade":"Конфиденциальность","Segurança":"Безопасность","Recursos":"Возможности","Início":"Главная","Meu painel ↗":"Моя панель ↗","Histórico de clips":"История клипов","Integrações":"Интеграции"},
+"ar":{"Configurações":"الإعدادات","Preferências":"التفضيلات","Aparência e tema":"المظهر والسمة","Aparência base":"المظهر الأساسي","Padrão do dispositivo":"إعداد الجهاز","Claro":"فاتح","Escuro":"داكن","Idioma / Language":"اللغة","Idioma da interface":"لغة الواجهة","Entrar":"تسجيل الدخول","Criar conta":"إنشاء حساب","Sair":"تسجيل الخروج","Sobre":"حول","Privacidade":"الخصوصية","Segurança":"الأمان","Recursos":"الميزات","Início":"الرئيسية","Meu painel ↗":"لوحة التحكم ↗","Histórico de clips":"سجل المقاطع","Integrações":"التكاملات"},
+"hi":{"Configurações":"सेटिंग्स","Preferências":"प्राथमिकताएँ","Aparência e tema":"रूप और थीम","Aparência base":"मूल रूप","Padrão do dispositivo":"डिवाइस डिफ़ॉल्ट","Claro":"हल्का","Escuro":"गहरा","Idioma / Language":"भाषा","Idioma da interface":"इंटरफ़ेस भाषा","Entrar":"लॉग इन","Criar conta":"खाता बनाएँ","Sair":"लॉग आउट","Sobre":"परिचय","Privacidade":"गोपनीयता","Segurança":"सुरक्षा","Recursos":"विशेषताएँ","Início":"होम","Meu painel ↗":"मेरा डैशबोर्ड ↗","Histórico de clips":"क्लिप इतिहास","Integrações":"इंटीग्रेशन"}
+};
+let activeLocale="pt-BR";
+function applyLanguage(locale){
+ activeLocale=supportedLocales.includes(locale)?locale:"pt-BR";
+ document.documentElement.lang=activeLocale;
+ document.documentElement.dir=activeLocale==="ar"?"rtl":"ltr";
+ const dictionary=translations[activeLocale]||{};
+ if(activeLocale!=="pt-BR"){
+  const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+  const nodes=[];while(walker.nextNode())nodes.push(walker.currentNode);
+  for(const node of nodes){const raw=node.nodeValue.trim();if(dictionary[raw])node.nodeValue=node.nodeValue.replace(raw,dictionary[raw]);}
+  document.querySelectorAll("button,a,h1,h2,h3,label,.nav-label,.eyebrow,.crumb").forEach(el=>{if(el.children.length===0){const raw=el.textContent.trim();if(dictionary[raw])el.textContent=dictionary[raw];}});
+ }
+ const selector=$("languageSelect");if(selector)selector.value=activeLocale;
+ try{localStorage.setItem("bob-lost-clips-locale",activeLocale);}catch{}
+}
+
 function showPublicHome(){if(appShell)appShell.hidden=true;if(publicHome)publicHome.hidden=false;window.scrollTo({top:0,behavior:"smooth"});requestAnimationFrame(observeReveal);}
 function showAppShell(){if(publicHome)publicHome.hidden=true;if(appShell)appShell.hidden=false;}
 function showPage(id){showAppShell();window.scrollTo({top:0,behavior:"instant"});pages.forEach(p=>p.classList.toggle("show",p.id===id));nav.forEach(n=>n.classList.toggle("active",n.dataset.page===id));$("crumb").textContent=({dashboard:"Dashboard",api:"Minha API",integrations:"Integrações",history:"Histórico de clips",settings:"Configurações",about:"Sobre",privacy:"Privacidade",security:"Segurança"})[id]||"Dashboard";$("sidebar").classList.remove("open");requestAnimationFrame(observeReveal);}
@@ -13,7 +46,7 @@ async function api(url,options={}){const response=await fetch(url,{credentials:"
 async function refresh(){
  let data;
  try{data=await api("/api/me");}catch{currentUser=null;$("loginTop").hidden=false;$("logoutTop").hidden=true;$("accountStatus").innerHTML='<i class="dot"></i> Desconectado';$("publicDashboard").hidden=true;$("publicLogout").hidden=true;$("publicLogin").hidden=false;$("publicRegister").hidden=false;showPublicHome();return;}
- currentUser=data.user;showPublicHome();$("loginTop").hidden=true;$("logoutTop").hidden=false;$("accountStatus").innerHTML='<i class="dot"></i> '+currentUser.email;const dash=$("publicDashboard"),out=$("publicLogout");if(dash)dash.hidden=false;if(out)out.hidden=false;$("publicLogin").hidden=true;$("publicRegister").hidden=true;
+ currentUser=data.user;applyLanguage(currentUser.locale||localStorage.getItem("bob-lost-clips-locale")||detectLocale());showPublicHome();$("loginTop").hidden=true;$("logoutTop").hidden=false;$("accountStatus").innerHTML='<i class="dot"></i> '+currentUser.email;const dash=$("publicDashboard"),out=$("publicLogout");if(dash)dash.hidden=false;if(out)out.hidden=false;$("publicLogin").hidden=true;$("publicRegister").hidden=true;
  try{const twitch=await api("/api/auth/status");const connected=twitch.connected;document.querySelectorAll("#connectTop,#connectEmpty").forEach(b=>{b.textContent=connected?"Twitch conectada ✓":"Conectar Twitch ↗";b.disabled=false;});const status=$("dashboard").querySelector(".metric[style]");if(status)status.textContent=connected?"Conectada":"Não conectada";}catch(e){console.warn("Não foi possível carregar status Twitch:",e);}
  await loadHistory();
 }
@@ -215,5 +248,13 @@ if(publicTheme)publicTheme.addEventListener("click",()=>{
 window.matchMedia?.("(prefers-color-scheme: light)").addEventListener?.("change",()=>{if(savedTheme==="system")applyTheme();});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)applyTheme();});
 applyTheme();
+const languageSelect=$("languageSelect");
+if(languageSelect){
+ languageSelect.addEventListener("change",async()=>{
+  const locale=languageSelect.value;applyLanguage(locale);
+  if(currentUser){try{await api("/api/preferences",{method:"PUT",body:JSON.stringify({locale})});currentUser.locale=locale;}catch(e){console.error("Não foi possível salvar o idioma:",e);}}
+ });
+}
+if(!currentUser)applyLanguage(localStorage.getItem("bob-lost-clips-locale")||detectLocale());
 
 observeReveal();
