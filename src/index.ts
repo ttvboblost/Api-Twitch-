@@ -131,10 +131,15 @@ function clipCommandErrorText(error:unknown){
   if(err.status===403) return "BOB LOST CLIPS: a Twitch bloqueou a criação. Verifique as permissões e se clips estão ativados no canal.";
   if(err.status===404||err.status===409||err.code==="CHANNEL_OFFLINE") return "BOB LOST CLIPS: o canal está offline. Use !clip durante uma live.";
   if(err.status===429) {
+    const remaining=Number(err.rateLimit?.remaining);
     const reset=Number(err.rateLimit?.reset);
     const waitSeconds=Number.isFinite(reset)&&reset>0?Math.max(1,reset-Math.floor(Date.now()/1000)):0;
     const detail=(err.twitchMessage??"").slice(0,140);
-    return "BOB LOST CLIPS: Twitch limitou a criação"+(waitSeconds?" — tente novamente em "+waitSeconds+"s":" — aguarde um pouco")+(detail?" ("+detail+")":".");
+    // Create Clip pode aplicar um limite próprio, mesmo com saldo no bucket geral.
+    if(Number.isFinite(remaining)&&remaining>0) {
+      return "BOB LOST CLIPS: limite específico de criação de clipes da Twitch atingido. Aguarde um pouco antes de tentar novamente"+(detail?" ("+detail+")":".");
+    }
+    return "BOB LOST CLIPS: limite geral da Twitch atingido"+(waitSeconds?" — tente novamente em "+waitSeconds+"s":" — aguarde um pouco")+(detail?" ("+detail+")":".");
   }
   if(err.status===400) return "BOB LOST CLIPS: a Twitch recusou os dados do clip. Tente um nome mais curto e sem caracteres incomuns.";
   if(err.status===504||err.code==="TWITCH_TIMEOUT"||message.includes("timeout")) return "BOB LOST CLIPS: a Twitch demorou para responder. Tente o comando novamente.";
