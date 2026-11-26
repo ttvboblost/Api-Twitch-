@@ -117,7 +117,17 @@ app.post("/api/login",async(req,res,next)=>{
 });
 app.post("/api/logout",(req,res)=>req.session.destroy(err=>{if(err)return res.status(500).json({error:"logout_failed"});res.clearCookie("bobclip.sid");res.json({ok:true});}));
 app.get("/api/me",requireLogin,async(req,res,next)=>{
- try{const r=await pool.query("SELECT id,email,created_at FROM users WHERE id=$1",[req.session.userId]);res.json({user:r.rows[0]??null});}catch(e){next(e);}
+ try{const r=await pool.query("SELECT id,email,created_at,locale,country_code FROM users WHERE id=$1",[req.session.userId]);res.json({user:r.rows[0]??null});}catch(e){next(e);}
+});
+const localeSchema=z.enum(["pt-BR","en","es","zh-CN","zh-TW","fr","de","it","ja","ko","ru","ar","hi"]);
+app.put("/api/preferences",requireLogin,async(req,res,next)=>{
+ try{
+  const parsed=z.object({locale:localeSchema}).strict().safeParse(req.body);
+  if(!parsed.success)return res.status(400).json({error:"invalid_locale"});
+  const country=String(req.header("cf-ipcountry")??"").toUpperCase().slice(0,2)||null;
+  const saved=await pool.query("UPDATE users SET locale=$1,country_code=COALESCE($2,country_code) WHERE id=$3 RETURNING locale,country_code",[parsed.data.locale,country,req.session.userId]);
+  res.json({preferences:saved.rows[0]});
+ }catch(e){next(e);}
 });
 
 app.get("/auth/twitch",requireLogin,(_req,res,next)=>{
