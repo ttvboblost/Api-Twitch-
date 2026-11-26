@@ -38,8 +38,10 @@ jobs:
                 ]);
                 const [swText, jsText, homeText] = await Promise.all([swResponse.text(), jsResponse.text(), homeResponse.text()]);
                 appReady = swResponse.ok && jsResponse.ok && homeResponse.ok &&
-                  swText.includes("bob-lost-clips-shell-v16") &&
+                  swText.includes("bob-lost-clips-shell-v17") &&
                   jsText.includes("seasonalCalendar") &&
+                  jsText.includes('"/api/clips/nightbot"') &&
+                  jsText.includes('"/api/clips/streamelements"') &&
                   homeText.includes('id="seasonStatus"') &&
                   !homeText.includes('<option value="christmas">');
                 if (appReady) break;
@@ -75,7 +77,7 @@ jobs:
           console.log("PASS clapperboard icon");
           const sw = await get("/sw.js");
           const shell = sw.text.match(/const SHELL=\[(.*?)\];/s)?.[1] ?? "";
-          if (!sw.response.ok || !sw.text.includes("bob-lost-clips-shell-v16") || !shell || shell.includes("/api") || !sw.text.includes('url.pathname.startsWith("/api/")')) throw new Error("Service worker/cache inválido.");
+          if (!sw.response.ok || !sw.text.includes("bob-lost-clips-shell-v17") || !shell || shell.includes("/api") || !sw.text.includes('url.pathname.startsWith("/api/")')) throw new Error("Service worker/cache inválido.");
           console.log("PASS service worker and private-route exclusion");
           for (const path of ["/styles.css", "/app.js"]) {
             const asset = await get(path);
