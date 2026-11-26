@@ -35,7 +35,7 @@ function applyLanguage(locale){
 
 function showPublicHome(){if(appShell)appShell.hidden=true;if(publicHome)publicHome.hidden=false;window.scrollTo({top:0,behavior:"smooth"});requestAnimationFrame(observeReveal);}
 function showAppShell(){if(publicHome)publicHome.hidden=true;if(appShell)appShell.hidden=false;}
-function showPage(id){showAppShell();window.scrollTo({top:0,behavior:"instant"});pages.forEach(p=>p.classList.toggle("show",p.id===id));nav.forEach(n=>n.classList.toggle("active",n.dataset.page===id));$("crumb").textContent=({dashboard:"Dashboard",api:"Minha API",integrations:"Integrações",history:"Histórico de clips",settings:"Configurações",about:"Sobre",privacy:"Privacidade",security:"Segurança"})[id]||"Dashboard";$("sidebar").classList.remove("open");requestAnimationFrame(observeReveal);}
+function showPage(id){showAppShell();window.scrollTo({top:0,behavior:"instant"});pages.forEach(p=>p.classList.toggle("show",p.id===id));nav.forEach(n=>n.classList.toggle("active",n.dataset.page===id));$("crumb").textContent=({dashboard:"Dashboard",api:"Minha API",integrations:"Integrações",history:"Histórico de clips",settings:"Configurações",about:"Sobre",privacy:"Privacidade",security:"Segurança"})[id]||"Dashboard";$("sidebar").classList.remove("open");requestAnimationFrame(observeReveal);if(id==="integrations"&&currentUser)loadBotApis();}
 nav.forEach(n=>n.addEventListener("click",()=>showPage(n.dataset.page)));
 $("menu").onclick=()=>$("sidebar").classList.toggle("open");
 function notice(message,error=false){const el=$("authNotice");el.textContent=message;el.classList.add("show");el.style.color=error?"#ff8b8b":"#8ee0b2";}
@@ -82,28 +82,71 @@ function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":
 if(new URLSearchParams(location.search).get("twitch")==="connected"){history.replaceState({}, "", "/");}
 refresh();
 
+const botApiLabels={Nightbot:"Integração Nightbot",StreamElements:"Integração StreamElements",Wizebot:"Integração Wizebot"};
+function botApiLine(bot,key){
+ const endpoint=bot==="Nightbot"?"/api/clips/nightbot":bot==="StreamElements"?"/api/clips/streamelements":"/api/clips/create?integration=wizebot";
+ const separator=endpoint.includes("?")?"&":"?";
+ const url=location.origin+endpoint+separator+"key="+encodeURIComponent(key);
+ return bot==="Wizebot"?"$urlcall("+url+",0,0)":bot==="Nightbot"?"$(urlfetch "+url+")":"$(customapi "+url+")";
+}
+function renderBotApi(bot,record){
+ const target=$("bot-"+bot),button=document.querySelector('.bot-key[data-bot="'+bot+'"]');
+ if(!target||!button)return;
+ if(!record){
+  target.innerHTML='<p class="sub">Nenhuma API criada para esta integração. Criar a API não altera as outras integrações.</p>';
+  button.textContent="Criar API";
+  return;
+ }
+ const legacy=Boolean(record.legacy),hidden=Boolean(record.is_hidden),hasSecret=Boolean(record.key)&&!hidden;
+ const preview=legacy?"Chave antiga ativa · "+(record.key_prefix||"blc_")+"••••••":hidden?"••••••••••••••••":"";
+ target.innerHTML='<p class="sub"><b>'+(legacy?"API antiga preservada.":hidden?"API criada e oculta.":"API pronta e visível.")+'</b> '+(legacy?"Esta chave continua válida, mas a versão anterior não guardou o valor recuperável. Ela não foi substituída.":"Sua chave fica salva de forma criptografada e pode ser exibida ou ocultada quando você decidir.")+'</p><div class="field"><label>Comando completo da API</label><input readonly class="bot-api-line" aria-label="Comando completo da API"></div><div class="api-key-actions"><button class="btn primary copy-api-line" '+(hasSecret?"":"disabled")+'>Copiar API completa</button><button class="btn toggle-api-visibility" '+(legacy?"disabled":"")+'>'+(legacy?"Valor indisponível":hidden?"Mostrar API":"Ocultar API")+'</button><button class="btn rotate-api-key">Substituir chave</button></div>';
+ const field=target.querySelector(".bot-api-line");
+ field.value=hasSecret?botApiLine(bot,record.key):preview;
+ const copy=target.querySelector(".copy-api-line");
+ copy.onclick=()=>navigator.clipboard.writeText(field.value).then(()=>alert("Comando da API copiado."));
+ const toggle=target.querySelector(".toggle-api-visibility");
+ toggle.onclick=async()=>{
+  if(legacy)return;
+  toggle.disabled=true;
+  try{
+   await api("/api/keys/"+encodeURIComponent(record.id)+"/visibility",{method:"PATCH",body:JSON.stringify({hidden:!hidden})});
+   await loadBotApis();
+  }catch(e){alert(e.message);toggle.disabled=false;}
+ };
+ target.querySelector(".rotate-api-key").onclick=async()=>{
+  const accepted=confirm("Substituir a chave desta integração? A chave atual será invalidada e o comando salvo no bot precisará ser atualizado. As outras integrações não serão alteradas.");
+  if(!accepted)return;
+  const rotate=target.querySelector(".rotate-api-key");rotate.disabled=true;rotate.textContent="Substituindo...";
+  try{
+   await api("/api/keys/reset",{method:"POST",body:JSON.stringify({label:botApiLabels[bot]})});
+   await loadBotApis();
+  }catch(e){alert(e.message);rotate.disabled=false;rotate.textContent="Substituir chave";}
+ };
+ button.textContent=legacy?"Chave antiga preservada":hidden?"API oculta":"API disponível";
+}
+async function loadBotApis(){
+ if(!currentUser)return;
+ try{
+  const {keys}=await api("/api/keys");
+  for(const bot of Object.keys(botApiLabels)){
+   const record=keys.filter(item=>item.label===botApiLabels[bot]).sort((a,b)=>new Date(b.created_at)-new Date(a.created_at))[0]||null;
+   renderBotApi(bot,record);
+  }
+ }catch(e){
+  for(const bot of Object.keys(botApiLabels)){
+   const target=$("bot-"+bot);if(target)target.textContent="Não foi possível carregar o estado da API: "+e.message;
+  }
+ }
+}
 document.querySelectorAll(".bot-key").forEach(button=>button.addEventListener("click",async()=>{
- const bot=button.dataset.bot, target=$("bot-"+bot);
+ const bot=button.dataset.bot,target=$("bot-"+button.dataset.bot);
  if(!currentUser){openAuth();return;}
  if(button.disabled)return;
- button.disabled=true;button.textContent="Gerando...";
+ button.disabled=true;button.textContent="Verificando...";
  try{
-  const twitch=await api("/api/auth/status");
-  if(!twitch.connected){
-   target.innerHTML='<p class="sub">Conecte sua conta Twitch antes de gerar a API deste bot. <a href="/auth/twitch">Conectar Twitch ↗</a></p>';
-   button.textContent="Twitch não conectada";
-   return;
-  }
-  const result=await api("/api/keys/reset",{method:"POST",body:JSON.stringify({label:"Integração "+bot})});
-  const endpoint=bot==="Nightbot"?"/api/clips/nightbot":bot==="StreamElements"?"/api/clips/streamelements":"/api/clips/create?integration=wizebot";
-  const separator=endpoint.includes("?")?"&":"?";
-  const url=location.origin+endpoint+separator+"key="+encodeURIComponent(result.key);
-  const apiLine=bot==="Wizebot"?"$urlcall("+url+",0,0)":bot==="Nightbot"?"$(urlfetch "+url+")":"$(customapi "+url+")";
-  target.innerHTML='<p class="sub"><b>API pronta.</b> Copie esta única linha e cole diretamente na resposta do comando personalizado do seu bot. A chave é individual da sua conta.</p><div class="field"><label>API completa para copiar</label><input readonly class="bot-api-line" aria-label="API completa para copiar"></div><button class="btn primary copy-api-line">Copiar API completa</button>';
-  target.querySelector(".bot-api-line").value=apiLine;
-  target.querySelector(".copy-api-line").onclick=()=>navigator.clipboard.writeText(apiLine).then(()=>alert("API completa copiada. Cole a linha diretamente na resposta do comando do seu bot."));
-  button.textContent="Resetar API / gerar nova URL";
- }catch(e){alert(e.message);button.textContent="Tentar novamente";}
+  await api("/api/keys/ensure",{method:"POST",body:JSON.stringify({label:botApiLabels[bot]})});
+  await loadBotApis();
+ }catch(e){if(target)target.textContent=e.message;button.textContent="Tentar novamente";}
  finally{button.disabled=false;}
 }));
 
