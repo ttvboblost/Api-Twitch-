@@ -96,7 +96,7 @@ document.querySelectorAll(".bot-key").forEach(button=>button.addEventListener("c
   }
   const result=await api("/api/keys/reset",{method:"POST",body:JSON.stringify({label:"Integração "+bot})});
   const url=location.origin+"/api/clips/create?key="+encodeURIComponent(result.key);
-  const apiLine=bot==="Wizebot"?"$urlcall("+url+"&name=$urlencode($(message_clear)),0,0)":bot==="Nightbot"?"$(urlfetch "+url+"&name=$(querystring))":"$(customapi "+url+"&name=$(queryescape $(1:))+")";
+  const apiLine=bot==="Wizebot"?"$urlcall("+url+"&name=$urlencode($(message_clear)),0,0)":bot==="Nightbot"?"$(urlfetch "+url+"&name=$(querystring))":"$(customapi "+url+"&name=$(queryescape $(1:)))";
   target.innerHTML='<p class="sub"><b>API pronta.</b> Copie esta única linha e cole diretamente na resposta do comando personalizado do seu bot. A chave é individual da sua conta.</p><div class="field"><label>API completa para copiar</label><input readonly class="bot-api-line" aria-label="API completa para copiar"></div><button class="btn primary copy-api-line">Copiar API completa</button>';
   target.querySelector(".bot-api-line").value=apiLine;
   target.querySelector(".copy-api-line").onclick=()=>navigator.clipboard.writeText(apiLine).then(()=>alert("API completa copiada. Cole a linha diretamente na resposta do comando do seu bot."));
