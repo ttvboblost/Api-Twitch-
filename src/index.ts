@@ -259,8 +259,9 @@ app.get("/api/clips/create",requireChatApiKey,async(req,res)=>{
  const rawIntegration=typeof req.query.integration==="string"?req.query.integration.toLowerCase():"unknown";
  const integration=["nightbot","streamelements"].includes(rawIntegration)?rawIntegration:"unknown";
  try{
-  // StreamElements customapi encerra a chamada em 15s; preservar margem para o proxy.
-  const timeoutMs=integration==="streamelements"?8_500:10_000;
+  // Os limites consideram a chamada completa (renovação OAuth + criação do clip),
+  // além da latência dos proxies dos bots: Nightbot ~10s e StreamElements 15s.
+  const timeoutMs=integration==="streamelements"?11_500:7_500;
   const result=await createClip(userId,false,typeof req.query.name==="string"?req.query.name:undefined,timeoutMs);
   const clip=result.data[0]??null;
   if(!clip){
