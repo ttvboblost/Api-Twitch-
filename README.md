@@ -1,4 +1,4 @@
-# API Twitch Clips
+# Bob Lost Clip
 
 API REST independente para autenticar uma conta Twitch e solicitar/consultar clips da transmissão ao vivo.
 
