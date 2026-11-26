@@ -15,3 +15,65 @@ jobs:
       - run: npm install --include=dev
       - run: npm run build
       - run: node --check public/app.js
+      - name: Smoke test deployed service
+        run: |
+          node --input-type=module <<'NODE'
+          const base = "https://bob-lost-clip.onrender.com";
+          const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+          let health;
+          for (let attempt = 1; attempt <= 36; attempt++) {
+            try {
+              const response = await fetch(base + "/health", { cache: "no-store", signal: AbortSignal.timeout(10000) });
+              const data = await response.json();
+              if (response.ok && data.status === "ok") { health = data; break; }
+            } catch {}
+            await wait(5000);
+          }
+          if (!health) throw new Error("Health check não ficou pronto após 3 minutos.");
+          console.log("PASS health: serviço responde e inicializou o banco.");
+          async function get(path) {
+            const response = await fetch(base + path, { cache: "no-store", signal: AbortSignal.timeout(15000) });
+            return { response, text: await response.text() };
+          }
+          async function expectStatus(path, method, body, expected) {
+            const response = await fetch(base + path, {
+              method, cache: "no-store", signal: AbortSignal.timeout(15000),
+              headers: body ? { "content-type": "application/json" } : {},
+              body: body ? JSON.stringify(body) : undefined
+            });
+            if (response.status !== expected) throw new Error(path + " esperado " + expected + ", recebido " + response.status);
+            console.log("PASS " + method + " " + path + " -> " + expected);
+          }
+          const home = await get("/");
+          if (!home.response.ok || !home.text.includes("BOB LOST CLIPS")) throw new Error("Página inicial/identidade inválida.");
+          console.log("PASS homepage");
+          const manifest = await get("/manifest.webmanifest");
+          const appManifest = JSON.parse(manifest.text);
+          if (!manifest.response.ok || appManifest.name !== "Bob Lost Clips" || !appManifest.icons?.some(icon => icon.src === "/icons/icon.svg")) throw new Error("Manifest PWA inválido.");
+          console.log("PASS PWA manifest");
+          const icon = await get("/icons/icon.svg");
+          if (!icon.response.ok || !icon.text.includes("<svg") || !icon.text.includes("stripes")) throw new Error("Ícone de claquete não foi servido.");
+          console.log("PASS clapperboard icon");
+          const sw = await get("/sw.js");
+          if (!sw.response.ok || !sw.text.includes("bob-lost-clips-shell-v7") || sw.text.includes('"/api/')) throw new Error("Service worker/cache inválido.");
+          console.log("PASS service worker and private-route exclusion");
+          for (const path of ["/styles.css", "/app.js"]) {
+            const asset = await get(path);
+            if (!asset.response.ok) throw new Error("Asset não encontrado: " + path);
+            console.log("PASS asset " + path);
+          }
+          const js = await get("/app.js");
+          if (js.text.includes("\\n"+"document.addEventListener") || js.text.includes("loadKeys()")) throw new Error("Bug conhecido de JavaScript voltou.");
+          console.log("PASS frontend script regression checks");
+          await expectStatus("/api/me", "GET", null, 401);
+          await expectStatus("/api/auth/status", "GET", null, 401);
+          await expectStatus("/api/keys", "GET", null, 401);
+          await expectStatus("/api/clips", "GET", null, 401);
+          await expectStatus("/auth/twitch", "GET", null, 401);
+          await expectStatus("/api/clips/create", "GET", null, 401);
+          await expectStatus("/api/keys", "POST", { label: "CI" }, 401);
+          await expectStatus("/api/clips/create", "POST", {}, 401);
+          await expectStatus("/api/register", "POST", { email: "invalido", password: "123" }, 400);
+          await expectStatus("/api/login", "POST", { email: "invalido", password: "" }, 400);
+          console.log("All deployed smoke tests passed.");
+          NODE
