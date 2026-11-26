@@ -14,7 +14,7 @@ app.use(express.json({ limit: "24kb" }));
 const states = new Map<string, number>();
 
 function apiKey(req: Request, res: Response, next: NextFunction) {
-  const value = req.header("authorization")?.replace(/^Bearer\\s+/i, "") ?? "";
+  const value = req.header("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
   const expected = config.API_KEY;
   const a = Buffer.from(value), b = Buffer.from(expected);
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return res.status(401).json({ error: "unauthorized" });
@@ -29,7 +29,7 @@ app.get("/docs", (_req, res) => res.type("text").send([
   "GET /api/clips/:id (Bearer API_KEY)", "",
   "POST /api/clips cria um clip da transmissão ao vivo da conta autorizada.",
   "A Twitch processa clips de forma assíncrona; consulte GET /api/clips/:id."
-].join("\\n")));
+].join("\n")));
 
 app.get("/auth/twitch", (_req, res, next) => {
   try {
@@ -79,4 +79,4 @@ app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
   res.status(err.status && err.status >= 400 && err.status < 600 ? err.status : 500).json({ error: "request_failed", message: err.message ?? "Erro interno." });
 });
 
-app.listen(config.PORT, config.HOST, () => console.log(`API Twitch Clips em http://${config.HOST}:${config.PORT}`));
+app.listen(config.PORT, config.HOST, () => console.log(\`API Twitch Clips em http://\${config.HOST}:\${config.PORT}\`));
