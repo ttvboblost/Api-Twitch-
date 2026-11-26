@@ -48,7 +48,63 @@
 </div></section>
 <section class="page" id="history"><div class="heading"><div><div class="eyebrow">Registro</div><h1>Histórico de clips</h1><p>Acompanhe os clips solicitados pela sua comunidade.</p></div></div><div class="card"><div id="historyArea" class="empty"><div class="big-icon">◷</div><b>Nenhum clip registrado</b>Seu histórico aparecerá aqui quando a API for utilizada.</div></div></section>
 <section class="page" id="settings"><div class="heading"><div><div class="eyebrow">Preferências</div><h1>Configurações</h1><p>Personalize como sua API responde aos comandos.</p></div></div><div class="grid"><div class="card span-6"><h3>Comando personalizado</h3><div class="field"><label>Exemplo de comando</label><input value="!clip" readonly></div><p class="sub">Crie o comando no painel do seu bot. Você pode usar !clip, !clipe ou outro nome sem alterar a API.</p></div><div class="card span-6"><h3>Conta e segurança</h3><p class="muted">Sua conta, conexão Twitch, histórico e chaves API são isolados dos demais usuários. Gerencie as chaves individuais na aba Integrações e conecte sua Twitch no Dashboard.</p><span class="pill">Conta individual</span></div></div></section>
-<div class="footer-note">Bob Lost Clip · Sua conta e suas credenciais são privadas.</div>
+<section class="page" id="about">
+ <div class="about-hero reveal-on-scroll">
+  <div class="eyebrow">Nossa história</div>
+  <h1>Uma ideia. Um celular. Uma vontade de fazer acontecer.</h1>
+  <p>Sou um criador independente, apaixonado por tecnologia, transmissões ao vivo e desenvolvimento de soluções digitais.</p>
+  <div class="about-signature">Bob Lost Setup Pro. Feito por quem vive esse universo.</div>
+ </div>
+ <div class="about-copy reveal-on-scroll">
+  <h2>Construído com o que eu tinha nas mãos</h2>
+  <p>Não tenho um PC. Grande parte do que construí foi desenvolvida diretamente pelo celular, enfrentando limitações, aprendendo na prática, testando possibilidades e transformando ideias em projetos reais.</p>
+  <p>Minha experiência também vem dos bastidores das lives, trabalhando como moderador e acompanhando de perto as necessidades de criadores de conteúdo e comunidades.</p>
+  <p>Foi dessa vivência que nasceu a vontade de desenvolver ferramentas que realmente ajudem quem está por trás das transmissões.</p>
+  <blockquote>Não ter um computador nunca foi motivo para deixar de construir meus projetos.</blockquote>
+ </div>
+ <div class="about-gallery reveal-on-scroll">
+  <div class="section-heading"><div><div class="eyebrow">A jornada</div><h2>Feito por quem vive esse universo.</h2></div><div class="carousel-controls"><button class="btn" id="galleryPrev" aria-label="Imagem anterior">‹</button><button class="btn" id="galleryNext" aria-label="Próxima imagem">›</button></div></div>
+  <div class="gallery-viewport"><div class="gallery-track" id="galleryTrack">
+   <article class="gallery-slide"><img src="/images/mobile-creator.svg" alt="Ilustração de criação e desenvolvimento usando um celular"><div><span>01 / INDEPENDÊNCIA</span><h3>Começar com o que existe</h3><p>Ideias grandes também podem nascer na tela de um celular.</p></div></article>
+   <article class="gallery-slide"><img src="/images/live-moderation.svg" alt="Ilustração de moderação de uma transmissão ao vivo"><div><span>02 / EXPERIÊNCIA</span><h3>Conhecer os bastidores</h3><p>Vivência como moderador e participação nas comunidades de lives.</p></div></article>
+   <article class="gallery-slide"><img src="/images/clip-workflow.svg" alt="Ilustração de um fluxo de criação e organização de clips"><div><span>03 / PROPÓSITO</span><h3>Transformar necessidade em ferramenta</h3><p>O Bob Lost Clip nasceu para facilitar tarefas de quem faz lives acontecerem.</p></div></article>
+  </div></div><div class="gallery-dots" id="galleryDots" aria-label="Selecionar imagem"><button class="active" aria-label="Imagem 1"></button><button aria-label="Imagem 2"></button><button aria-label="Imagem 3"></button></div>
+ </div>
+ <div class="values-grid">
+  <div class="value-card reveal-on-scroll"><b>Independência</b><p>Projetos autorais, feitos com iniciativa e autonomia.</p></div>
+  <div class="value-card reveal-on-scroll"><b>Aprendizado</b><p>Aprender na prática, testar, corrigir e evoluir sempre.</p></div>
+  <div class="value-card reveal-on-scroll"><b>Comunidade</b><p>Desenvolver pensando nas necessidades reais de criadores e moderadores.</p></div>
+ </div>
+ <div class="about-copy reveal-on-scroll"><h2>Bob Lost Setup Pro</h2><p>Não sou uma grande empresa. Sou alguém que decidiu não esperar pelas condições perfeitas para começar. O Bob Lost Clip é mais um passo nessa jornada, desenvolvido com dedicação para criadores, moderadores e comunidades de lives.</p></div>
+</section>
+<section class="page legal-page" id="privacy">
+ <div class="heading"><div><div class="eyebrow">Transparência</div><h1>Política de Privacidade</h1><p>Como o Bob Lost Clip utiliza e protege os dados necessários para prestar o serviço.</p></div></div>
+ <div class="legal-updated">Última atualização: 26 de novembro de 2026</div>
+ <article class="legal-card">
+  <h2>1. Quem é responsável</h2><p>O Bob Lost Clip é um projeto independente da marca Bob Lost Setup Pro. Esta política explica o tratamento de dados pessoais realizado quando você cria uma conta, conecta a Twitch ou utiliza as integrações.</p>
+  <h2>2. Dados tratados</h2><ul><li><b>Cadastro:</b> endereço de e-mail, identificador interno da conta e data de criação. A senha é armazenada como hash, não como texto legível.</li><li><b>Conexão Twitch:</b> identificador e nome de usuário da Twitch, além de tokens necessários à autorização e à criação de clips.</li><li><b>Integrações:</b> chaves de API, armazenadas em formato de hash, e metadados como rótulo, prefixo e data de criação/uso.</li><li><b>Histórico:</b> identificadores dos clips, URL de edição quando fornecida pela Twitch e data de criação.</li><li><b>Sessão:</b> identificador técnico para manter você conectado com segurança.</li></ul>
+  <h2>3. Para que usamos os dados</h2><p>Os dados são utilizados para criar e proteger sua conta, autenticar sua sessão, conectar sua própria conta Twitch, executar comandos autorizados de criação de clips, exibir seu histórico, administrar suas chaves e prevenir uso indevido.</p>
+  <h2>4. Twitch e prestadores de serviço</h2><p>Ao conectar a Twitch, você autoriza o uso da integração da Twitch para as funções solicitadas, incluindo a criação de clips. Dados necessários também podem ser processados pelos serviços de hospedagem e banco de dados utilizados para operar a aplicação. Esses serviços devem tratar os dados conforme suas próprias políticas e obrigações.</p>
+  <h2>5. Armazenamento e retenção</h2><p>Os dados são mantidos enquanto forem necessários para disponibilizar a conta, o histórico e as integrações, ou para cumprir obrigações legais e resolver questões de segurança. Sessões possuem prazo de validade. A revogação de uma chave impede seu uso futuro; desconectar a Twitch remove os dados de autorização associados à conexão na aplicação.</p>
+  <h2>6. Seus direitos</h2><p>Nos termos da Lei Geral de Proteção de Dados (LGPD), você pode solicitar confirmação de tratamento, acesso, correção, informações sobre compartilhamento, oposição e eliminação de dados pessoais, observadas as hipóteses legais de retenção. Solicitações devem ser encaminhadas pelo canal oficial de atendimento da Bob Lost Setup Pro.</p>
+  <h2>7. Cookies e sessão</h2><p>O serviço utiliza cookie técnico de sessão para manter o login. Ele é configurado como HttpOnly, Secure em produção e SameSite=Lax. Não foi implementado rastreamento publicitário nesta aplicação.</p>
+  <h2>8. Alterações nesta política</h2><p>Esta política pode ser atualizada quando as funcionalidades, integrações ou exigências legais mudarem. A data no início da página indica a revisão mais recente.</p>
+ </article>
+</section>
+<section class="page legal-page" id="security">
+ <div class="heading"><div><div class="eyebrow">Proteção da plataforma</div><h1>Segurança</h1><p>Medidas técnicas para proteger contas, conexões e integrações.</p></div></div>
+ <div class="security-intro reveal-on-scroll"><div class="security-mark">◇</div><div><h2>Segurança faz parte do produto.</h2><p>O Bob Lost Clip foi estruturado para manter os dados e as integrações de cada usuário separados e reduzir a exposição de credenciais.</p></div></div>
+ <div class="security-grid">
+  <div class="value-card"><b>Senhas protegidas</b><p>As senhas são armazenadas usando hash bcrypt, em vez de texto puro.</p></div>
+  <div class="value-card"><b>Tokens Twitch cifrados</b><p>Tokens de acesso e renovação são protegidos com criptografia autenticada AES-256-GCM antes de serem gravados.</p></div>
+  <div class="value-card"><b>Chaves API protegidas</b><p>As chaves são exibidas na geração e armazenadas como hash SHA-256. O usuário pode revogar ou substituir suas chaves.</p></div>
+  <div class="value-card"><b>Sessões controladas</b><p>As sessões são mantidas no servidor e utilizam cookie HttpOnly, Secure em produção e SameSite=Lax.</p></div>
+  <div class="value-card"><b>Separação por usuário</b><p>Consultas e operações são vinculadas ao identificador da conta autenticada ou à chave individual utilizada.</p></div>
+  <div class="value-card"><b>Conexão protegida</b><p>A aplicação utiliza HTTPS em produção e cabeçalhos de segurança HTTP.</p></div>
+ </div>
+ <article class="legal-card"><h2>Boas práticas para sua conta</h2><ul><li>Não compartilhe suas URLs ou chaves privadas com outras pessoas.</li><li>Se uma chave for exposta, gere uma nova para invalidar a anterior.</li><li>Use uma senha exclusiva e forte.</li><li>Desconecte sua Twitch em dispositivos que não controla.</li><li>Revise os comandos e permissões configurados no seu bot.</li></ul><h2>Limites e comunicação</h2><p>Nenhum serviço conectado à internet pode garantir segurança absoluta. A Bob Lost Setup Pro trabalha para manter medidas de proteção adequadas e corrigir vulnerabilidades identificadas. Se suspeitar de acesso indevido, utilize o canal oficial de atendimento da Bob Lost Setup Pro.</p></article>
+</section>
+<div class="footer-note">© 2026 Bob Lost Setup Pro. Todos os direitos reservados. Bob Lost Clip é um projeto independente.</div>
 </div></main></div>
 <div class="modal" id="authModal"><div class="modal-box"><button class="close" id="closeModal">×</button><div class="eyebrow">Bem-vindo ao Bob Lost Clip</div><h2 id="modalTitle">Entrar na sua conta</h2><p>Crie sua conta ou entre para gerenciar sua conexão Twitch e suas integrações.</p><div class="field"><label>E-mail</label><input type="email" id="authEmail" placeholder="voce@email.com" autocomplete="email"></div><div class="field"><label>Senha</label><input type="password" id="authPassword" placeholder="Mínimo de 10 caracteres" autocomplete="current-password"></div><button class="btn primary" style="width:100%" id="authSubmit">Entrar</button><button class="btn" style="width:100%;margin-top:10px" id="authSwitch">Criar uma conta</button><div class="notice" id="authNotice" role="status"></div></div></div>
 <script src="/app.js" defer></script></body></html>
