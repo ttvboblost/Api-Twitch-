@@ -48,10 +48,8 @@ document.querySelectorAll(".bot-key").forEach(button=>button.addEventListener("c
  try{
   const twitch=await api("/api/auth/status");
   if(!twitch.connected){
-   target.innerHTML='<p class="sub">Conecte sua conta Twitch antes de gerar a API deste bot.</p>';
-   button.textContent="Conectar Twitch";
-   button.disabled=false;
-   button.onclick=()=>{location.href="/auth/twitch";};
+   target.innerHTML='<p class="sub">Conecte sua conta Twitch antes de gerar a API deste bot. <a href="/auth/twitch">Conectar Twitch ↗</a></p>';
+   button.textContent="Twitch não conectada";
    return;
   }
   const result=await api("/api/keys",{method:"POST",body:JSON.stringify({label:"Integração "+bot})});
