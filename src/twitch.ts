@@ -1,17 +1,28 @@
+import crypto from "node:crypto";
 import { config } from "./config.js";
+import { pool } from "./db.js";
 
 const HELIX = "https://api.twitch.tv/helix";
 const OAUTH = "https://id.twitch.tv/oauth2";
 const SCOPE = "clips:edit";
+const encryptionKey = crypto.createHash("sha256").update(config.TOKEN_ENCRYPTION_KEY).digest();
 
-type Session = { accessToken: string; refreshToken: string; expiresAt: number; userId: string; login?: string };
-let session: Session | null = null;
-
+function seal(value: string) {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv("aes-256-gcm", encryptionKey, iv);
+  const encrypted = Buffer.concat([cipher.update(value, "utf8"), cipher.final()]);
+  return [iv.toString("base64"), cipher.getAuthTag().toString("base64"), encrypted.toString("base64")].join(".");
+}
+function unseal(value: string) {
+  const [iv, tag, data] = value.split(".");
+  const decipher = crypto.createDecipheriv("aes-256-gcm", encryptionKey, Buffer.from(iv, "base64"));
+  decipher.setAuthTag(Buffer.from(tag, "base64"));
+  return Buffer.concat([decipher.update(Buffer.from(data, "base64")), decipher.final()]).toString("utf8");
+}
 function credentials() {
   if (!config.TWITCH_CLIENT_ID || !config.TWITCH_CLIENT_SECRET) throw new Error("Configure TWITCH_CLIENT_ID e TWITCH_CLIENT_SECRET.");
   return { clientId: config.TWITCH_CLIENT_ID, clientSecret: config.TWITCH_CLIENT_SECRET };
 }
-
 async function request<T>(url: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(url, init);
   const body = await response.json().catch(() => ({}));
@@ -28,7 +39,7 @@ export function authorizationUrl(state: string) {
   return `${OAUTH}/authorize?${query.toString()}`;
 }
 
-export async function authorize(code: string) {
+export async function authorize(userId: number, code: string) {
   const { clientId, clientSecret } = credentials();
   const form = new URLSearchParams({ client_id: clientId, client_secret: clientSecret, code, grant_type: "authorization_code", redirect_uri: config.TWITCH_REDIRECT_URI });
   const token = await request<{access_token:string;refresh_token:string;expires_in:number;scope:string[]}>(`${OAUTH}/token`, {
@@ -36,37 +47,53 @@ export async function authorize(code: string) {
   });
   if (!token.scope.includes(SCOPE)) throw new Error(`Permissão ${SCOPE} não concedida.`);
   const identity = await request<{user_id:string;login?:string}>(`${OAUTH}/validate`, { headers: { Authorization: `OAuth ${token.access_token}` } });
-  session = { accessToken: token.access_token, refreshToken: token.refresh_token, expiresAt: Date.now() + token.expires_in * 1000, userId: identity.user_id, login: identity.login };
+  await pool.query(`
+    INSERT INTO twitch_accounts(user_id,twitch_user_id,login,access_token,refresh_token,expires_at)
+    VALUES($1,$2,$3,$4,$5,NOW()+($6 * INTERVAL '1 second'))
+    ON CONFLICT(user_id) DO UPDATE SET twitch_user_id=EXCLUDED.twitch_user_id,login=EXCLUDED.login,
+      access_token=EXCLUDED.access_token,refresh_token=EXCLUDED.refresh_token,expires_at=EXCLUDED.expires_at,updated_at=NOW()
+  `, [userId,identity.user_id,identity.login ?? null,seal(token.access_token),seal(token.refresh_token),token.expires_in]);
   return { userId: identity.user_id, login: identity.login ?? null };
 }
 
-async function validSession(): Promise<Session> {
-  if (!session) throw Object.assign(new Error("Twitch não conectada. Abra /auth/twitch."), { status: 401 });
-  if (session.expiresAt - Date.now() > 60_000) return session;
+type Account = { twitch_user_id:string; login:string|null; access_token:string; refresh_token:string; expires_at:Date };
+async function validAccount(userId: number): Promise<Account> {
+  const found = await pool.query<Account>("SELECT * FROM twitch_accounts WHERE user_id=$1", [userId]);
+  if (!found.rowCount) throw Object.assign(new Error("Conecte sua Twitch primeiro."), { status: 401 });
+  const account = found.rows[0];
+  if (new Date(account.expires_at).getTime() - Date.now() > 60_000) return { ...account, access_token:unseal(account.access_token), refresh_token:unseal(account.refresh_token) };
   const { clientId, clientSecret } = credentials();
-  const form = new URLSearchParams({ grant_type: "refresh_token", refresh_token: session.refreshToken, client_id: clientId, client_secret: clientSecret });
+  const form = new URLSearchParams({ grant_type:"refresh_token",refresh_token:unseal(account.refresh_token),client_id:clientId,client_secret:clientSecret });
   const token = await request<{access_token:string;refresh_token:string;expires_in:number}>(`${OAUTH}/token`, {
-    method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: form
+    method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:form
   });
-  session = { ...session, accessToken: token.access_token, refreshToken: token.refresh_token, expiresAt: Date.now() + token.expires_in * 1000 };
-  return session;
+  await pool.query("UPDATE twitch_accounts SET access_token=$1,refresh_token=$2,expires_at=NOW()+($3 * INTERVAL '1 second'),updated_at=NOW() WHERE user_id=$4",
+    [seal(token.access_token),seal(token.refresh_token),token.expires_in,userId]);
+  return { ...account,access_token:token.access_token,refresh_token:token.refresh_token,expires_at:new Date(Date.now()+token.expires_in*1000) };
 }
 
-export function connectionStatus() {
-  return session ? { connected: true, broadcasterId: session.userId, login: session.login ?? null } : { connected: false };
+export async function connectionStatus(userId: number) {
+  const result = await pool.query("SELECT twitch_user_id,login FROM twitch_accounts WHERE user_id=$1",[userId]);
+  return result.rowCount ? { connected:true,broadcasterId:result.rows[0].twitch_user_id,login:result.rows[0].login } : { connected:false };
 }
-
-export async function createClip(hasDelay = false) {
-  const current = await validSession();
-  const query = new URLSearchParams({ broadcaster_id: current.userId, has_delay: String(hasDelay) });
-  return request<{data:Array<{id:string;edit_url:string}>}>(`${HELIX}/clips?${query}`, {
-    method: "POST", headers: { "Client-Id": config.TWITCH_CLIENT_ID!, Authorization: `Bearer ${current.accessToken}` }
+export async function disconnectTwitch(userId:number) {
+  await pool.query("DELETE FROM twitch_accounts WHERE user_id=$1",[userId]);
+}
+export async function createClip(userId:number,hasDelay=false) {
+  const current=await validAccount(userId);
+  const query=new URLSearchParams({broadcaster_id:current.twitch_user_id,has_delay:String(hasDelay)});
+  const result=await request<{data:Array<{id:string;edit_url:string}>}>(`${HELIX}/clips?${query}`,{
+    method:"POST",headers:{"Client-Id":config.TWITCH_CLIENT_ID!,Authorization:`Bearer ${current.access_token}`}
   });
+  const clip=result.data[0];
+  if(clip) await pool.query("INSERT INTO clips(user_id,twitch_clip_id,edit_url) VALUES($1,$2,$3)",[userId,clip.id,clip.edit_url]);
+  return result;
 }
-
-export async function findClip(id: string) {
-  const current = await validSession();
-  return request<{data:Array<Record<string,unknown>>}>(`${HELIX}/clips?id=${encodeURIComponent(id)}`, {
-    headers: { "Client-Id": config.TWITCH_CLIENT_ID!, Authorization: `Bearer ${current.accessToken}` }
+export async function findClip(userId:number,id:string) {
+  const owned=await pool.query("SELECT 1 FROM clips WHERE user_id=$1 AND twitch_clip_id=$2",[userId,id]);
+  if(!owned.rowCount) throw Object.assign(new Error("Clip não encontrado nesta conta."),{status:404});
+  const current=await validAccount(userId);
+  return request<{data:Array<Record<string,unknown>>}>(`${HELIX}/clips?id=${encodeURIComponent(id)}`,{
+    headers:{"Client-Id":config.TWITCH_CLIENT_ID!,Authorization:`Bearer ${current.access_token}`}
   });
 }
