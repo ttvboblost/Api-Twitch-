@@ -191,15 +191,12 @@ const seasonalCalendar=year=>{
   fixed("newyear","Ano Novo","🎆",[1,1],[1,3],"#18345b"),
   {name:"carnival",label:"Carnaval",emoji:"🎭",start:carnivalSaturday,end:carnivalTuesday,color:"#50216f"},
   {name:"easter",label:"Páscoa",emoji:"🐣",start:addDays(easter,-2),end:easter,color:"#554080"},
-  fixed("tiradentes","Tiradentes","🇧🇷",[4,19],[4,22],"#174c38"),
   fixed("labor","Dia do Trabalhador","🛠️",[4,30],[5,2],"#254c65"),
   {name:"mothers",label:"Dia das Mães",emoji:"🌷",start:addDays(nthWeekday(year,5,0,2),-1),end:addDays(nthWeekday(year,5,0,2),1),color:"#7a3458"},
-  {name:"corpus",label:"Corpus Christi",emoji:"✨",start:addDays(corpus,-1),end:addDays(corpus,1),color:"#51427d"},
   fixed("valentines","Dia dos Namorados","❤️",[6,10],[6,13],"#702c4b"),
   fixed("saojoao","São João e Festas Juninas","🔥",[6,19],[6,25],"#78451e"),
   {name:"fathers",label:"Dia dos Pais",emoji:"👔",start:addDays(nthWeekday(year,8,0,2),-1),end:addDays(nthWeekday(year,8,0,2),1),color:"#24506a"},
   fixed("halloween","Halloween","🎃",[10,25],[10,31],"#633b19"),
-  fixed("republic","Proclamação da República","🇧🇷",[11,14],[11,16],"#174c38"),
   fixed("christmas","Natal","🎄",[12,1],[12,25],"#16452e"),
   {name:"newyear",label:"Ano Novo",emoji:"🎆",start:localDate(year,12,26),end:localDate(year+1,1,3),color:"#18345b"}
  ];
