@@ -335,3 +335,13 @@ a{color:#9dbdff;text-decoration:none}a:hover{color:#d2e1ff}
 :root[data-theme="christmas"] .btn.primary,:root[data-theme="tiradentes"] .btn.primary,:root[data-theme="republic"] .btn.primary{background:linear-gradient(135deg,#e9d58d,#c8a94c);color:#1b2418;border-color:#e6d08a}
 :root[data-theme="newyear"] .public-home,:root[data-theme="carnival"] .public-home,:root[data-theme="easter"] .public-home,:root[data-theme="mothers"] .public-home,:root[data-theme="valentines"] .public-home,:root[data-theme="saojoao"] .public-home,:root[data-theme="fathers"] .public-home,:root[data-theme="halloween"] .public-home,:root[data-theme="tiradentes"] .public-home,:root[data-theme="labor"] .public-home,:root[data-theme="corpus"] .public-home,:root[data-theme="republic"] .public-home,:root[data-theme="christmas"] .public-home{background:radial-gradient(ellipse at 75% 0%,color-mix(in srgb,var(--gold) 12%,transparent),transparent 42%),var(--bg)}
 @media(prefers-reduced-motion:reduce){:root[data-theme] body:after{animation:none}}
+
+/* RTL layout support for Arabic interface. */
+html[dir="rtl"]{direction:rtl}
+html[dir="rtl"] body{text-align:right}
+html[dir="rtl"] .public-top,html[dir="rtl"] .top,html[dir="rtl"] .row,html[dir="rtl"] .top-actions{direction:rtl}
+html[dir="rtl"] .public-nav,html[dir="rtl"] .public-actions{direction:rtl}
+html[dir="rtl"] .side{right:0;left:auto}
+html[dir="rtl"] .main{margin-left:0}
+html[dir="rtl"] .season-status{flex-direction:row}
+.language-card .field{margin-top:16px}
