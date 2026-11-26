@@ -109,7 +109,11 @@ export async function createClip(userId:number,hasDelay=false,displayName?:strin
     method:"POST",headers
   },10_000);
   const clip=result.data[0];
-  if(clip) await pool.query("INSERT INTO clips(user_id,twitch_clip_id,edit_url,display_name) VALUES($1,$2,$3,$4)",[userId,clip.id,clip.edit_url,savedName]);
+  if(clip) {
+    // O histórico não pode impedir o envio do link ao bot depois que a Twitch já criou o clip.
+    void pool.query("INSERT INTO clips(user_id,twitch_clip_id,edit_url,display_name) VALUES($1,$2,$3,$4)",[userId,clip.id,clip.edit_url,savedName])
+      .catch(error=>console.error("[clip-command] history save failed:",(error as {code?:string}).code??"database_error"));
+  }
   return {...result,data:result.data.map(item=>({...item,display_name:savedName}))};
 }
 export async function findClip(userId:number,id:string) {
