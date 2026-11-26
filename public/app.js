@@ -62,7 +62,7 @@ document.querySelectorAll(".bot-key").forEach(button=>button.addEventListener("c
    const command=document.createElement("div");command.className="code";command.textContent="$(urlfetch "+url+")";target.appendChild(command);
    const copyCommand=document.createElement("button");copyCommand.className="btn";copyCommand.textContent="Copiar comando";copyCommand.onclick=()=>navigator.clipboard.writeText(command.textContent).then(()=>alert("Comando copiado."));target.appendChild(copyCommand);
   }else{
-   const note=document.createElement("p");note.className="sub";note.textContent="No WizeBot, configure a ação API call (URL) com esta URL. O endpoint aceita POST e retorna JSON com status e text_to_return."target.appendChild(note);
+   const note=document.createElement("p");note.className="sub";note.textContent="No WizeBot, configure a ação API call (URL) com esta URL. O endpoint aceita POST e retorna JSON com status e text_to_return.";target.appendChild(note);
   }
   button.textContent="Gerar outra chave";
  }catch(e){alert(e.message);button.textContent="Tentar novamente";}
