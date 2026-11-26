@@ -79,14 +79,14 @@ export async function connectionStatus(userId: number) {
 export async function disconnectTwitch(userId:number) {
   await pool.query("DELETE FROM twitch_accounts WHERE user_id=$1",[userId]);
 }
-export async function createClip(userId:number,hasDelay=false) {
+export async function createClip(userId:number,hasDelay=false,displayName?:string) {
   const current=await validAccount(userId);
   const query=new URLSearchParams({broadcaster_id:current.twitch_user_id,has_delay:String(hasDelay)});
   const result=await request<{data:Array<{id:string;edit_url:string}>}>(`${HELIX}/clips?${query}`,{
     method:"POST",headers:{"Client-Id":config.TWITCH_CLIENT_ID!,Authorization:`Bearer ${current.access_token}`}
   });
   const clip=result.data[0];
-  if(clip) await pool.query("INSERT INTO clips(user_id,twitch_clip_id,edit_url) VALUES($1,$2,$3)",[userId,clip.id,clip.edit_url]);
+  if(clip) await pool.query("INSERT INTO clips(user_id,twitch_clip_id,edit_url,display_name) VALUES($1,$2,$3,$4)",[userId,clip.id,clip.edit_url,displayName?.trim()||null]);
   return result;
 }
 export async function findClip(userId:number,id:string) {
