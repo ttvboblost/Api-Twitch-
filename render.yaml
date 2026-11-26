@@ -16,6 +16,10 @@ services:
       - key: TWITCH_CLIENT_SECRET
         sync: false
       - key: TWITCH_REDIRECT_URI
+        value: https://bob-lost-clip.onrender.com/auth/twitch/callback
+      - key: DATABASE_URL
         sync: false
-      - key: API_KEY
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: TOKEN_ENCRYPTION_KEY
         generateValue: true
