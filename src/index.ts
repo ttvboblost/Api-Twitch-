@@ -269,7 +269,7 @@ async function wizebotPostHandler(req:Request,res:Response){
   console.info(JSON.stringify({event:"clip_command",integration:"wizebot",userId:req.apiUserId,outcome:"created",clipId:clip.id,transport:"POST"}));
   return res.status(200).json({status:"OK",text_to_return:"🎬 BOB LOST CLIPS | Clip capturado: "+name+" | https://clips.twitch.tv/"+clip.id});
  }catch(error){
-  const err=error as {status?:number;code?:string};
+  const err=error as {status?:number;code?:string;twitchMessage?:string;rateLimit?:{reset?:string|null;remaining?:string|null}};
   console.error(JSON.stringify({event:"clip_command",integration:"wizebot",userId:req.apiUserId,outcome:"failed",status:err.status??500,code:err.code??"INTERNAL_ERROR",twitchMessage:err.twitchMessage??null,rateLimit:err.rateLimit??null,transport:"POST"}));
   return res.status(200).json({status:"KO",text_to_return:clipCommandErrorText(error)});
  }
