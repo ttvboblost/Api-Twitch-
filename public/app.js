@@ -20,6 +20,7 @@ const translations={
 "hi":{"Configurações":"सेटिंग्स","Preferências":"प्राथमिकताएँ","Aparência e tema":"रूप और थीम","Aparência base":"मूल रूप","Padrão do dispositivo":"डिवाइस डिफ़ॉल्ट","Claro":"हल्का","Escuro":"गहरा","Idioma / Language":"भाषा","Idioma da interface":"इंटरफ़ेस भाषा","Entrar":"लॉग इन","Criar conta":"खाता बनाएँ","Sair":"लॉग आउट","Sobre":"परिचय","Privacidade":"गोपनीयता","Segurança":"सुरक्षा","Recursos":"विशेषताएँ","Início":"होम","Meu painel ↗":"मेरा डैशबोर्ड ↗","Histórico de clips":"क्लिप इतिहास","Integrações":"इंटीग्रेशन"}
 };
 let activeLocale="pt-BR";
+const originalTextNodes=new WeakMap();
 function applyLanguage(locale){
  activeLocale=supportedLocales.includes(locale)?locale:"pt-BR";
  document.documentElement.lang=activeLocale;
@@ -28,8 +29,7 @@ function applyLanguage(locale){
  if(activeLocale!=="pt-BR"){
   const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
   const nodes=[];while(walker.nextNode())nodes.push(walker.currentNode);
-  for(const node of nodes){const raw=node.nodeValue.trim();if(dictionary[raw])node.nodeValue=node.nodeValue.replace(raw,dictionary[raw]);}
-  document.querySelectorAll("button,a,h1,h2,h3,label,.nav-label,.eyebrow,.crumb").forEach(el=>{if(el.children.length===0){const raw=el.textContent.trim();if(dictionary[raw])el.textContent=dictionary[raw];}});
+  for(const node of nodes){if(!originalTextNodes.has(node))originalTextNodes.set(node,node.nodeValue);const original=originalTextNodes.get(node);const raw=original.trim();node.nodeValue=dictionary[raw]?original.replace(raw,dictionary[raw]):original;};
  }
  const selector=$("languageSelect");if(selector)selector.value=activeLocale;
  try{localStorage.setItem("bob-lost-clips-locale",activeLocale);}catch{}
