@@ -80,7 +80,7 @@ async function validAccount(userId: number): Promise<Account> {
   const form = new URLSearchParams({ grant_type:"refresh_token",refresh_token:unseal(account.refresh_token),client_id:clientId,client_secret:clientSecret });
   const token = await request<{access_token:string;refresh_token:string;expires_in:number}>(`${OAUTH}/token`, {
     method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:form
-  });
+  },3_500);
   await pool.query("UPDATE twitch_accounts SET access_token=$1,refresh_token=$2,expires_at=NOW()+($3 * INTERVAL '1 second'),updated_at=NOW() WHERE user_id=$4",
     [seal(token.access_token),seal(token.refresh_token),token.expires_in,userId]);
   return { ...account,access_token:token.access_token,refresh_token:token.refresh_token,expires_at:new Date(Date.now()+token.expires_in*1000) };
@@ -107,7 +107,7 @@ export async function createClip(userId:number,hasDelay=false,displayName?:strin
   // 12s deixa uma pequena margem antes do limite de 15s do customapi do StreamElements.
   const result=await request<{data:Array<{id:string;edit_url:string}>}>(`${HELIX}/clips?${query}`,{
     method:"POST",headers
-  },12_000);
+  },10_000);
   const clip=result.data[0];
   if(clip) await pool.query("INSERT INTO clips(user_id,twitch_clip_id,edit_url,display_name) VALUES($1,$2,$3,$4)",[userId,clip.id,clip.edit_url,savedName]);
   return {...result,data:result.data.map(item=>({...item,display_name:savedName}))};
