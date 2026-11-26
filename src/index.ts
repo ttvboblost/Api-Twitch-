@@ -39,6 +39,15 @@ function requireLogin(req:Request,res:Response,next:NextFunction){
   next();
 }
 function digest(value:string){return crypto.createHash("sha256").update(value).digest("hex");}
+function establishSession(req:Request,userId:number):Promise<void>{
+  return new Promise((resolve,reject)=>{
+    req.session.regenerate(error=>{
+      if(error)return reject(error);
+      req.session.userId=userId;
+      resolve();
+    });
+  });
+}
 async function requireUserOrApiKey(req:Request,res:Response,next:NextFunction){
   if(req.session.userId){
     req.apiUserId=req.session.userId;
@@ -82,7 +91,7 @@ app.post("/api/register",async(req,res,next)=>{
   if(!parsed.success) return res.status(400).json({error:"validation_error",message:"Confira o e-mail e a senha: use um e-mail válido e uma senha com pelo menos 10 caracteres (máximo 128).",details:parsed.error.flatten()});
   const hash=await bcrypt.hash(parsed.data.password,12);
   const user=await pool.query("INSERT INTO users(email,password_hash) VALUES($1,$2) RETURNING id,email,created_at",[parsed.data.email,hash]);
-  req.session.userId=Number(user.rows[0].id);
+  await establishSession(req,Number(user.rows[0].id));
   return res.status(201).json({user:user.rows[0]});
  }catch(e){
   if((e as {code?:string}).code==="23505") return res.status(409).json({error:"email_already_registered"});
@@ -95,7 +104,7 @@ app.post("/api/login",async(req,res,next)=>{
   if(!parsed.success) return res.status(400).json({error:"validation_error",message:"Confira o e-mail e a senha informados.",details:parsed.error.flatten()});
   const result=await pool.query("SELECT id,email,password_hash,created_at FROM users WHERE email=$1",[parsed.data.email]);
   if(!result.rowCount || !(await bcrypt.compare(parsed.data.password,result.rows[0].password_hash))) return res.status(401).json({error:"invalid_credentials"});
-  req.session.userId=Number(result.rows[0].id);
+  await establishSession(req,Number(result.rows[0].id));
   return res.json({user:{id:result.rows[0].id,email:result.rows[0].email,created_at:result.rows[0].created_at}});
  }catch(e){next(e);}
 });
