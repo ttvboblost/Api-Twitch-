@@ -19,7 +19,7 @@ async function refresh(){
 }
 $("loginTop").onclick=()=>openAuth("login");
 $("publicDashboard").onclick=()=>showPage("dashboard");
-$("publicLogout").onclick=$("logoutTop").onclick;
+$("publicLogout").onclick=()=>$("logoutTop").click();
 $("backHome").onclick=()=>currentUser?showPage("dashboard"):showPublicHome();
 ["publicLogin","heroLogin"].forEach(id=>$(id).onclick=()=>openAuth("login"));
 ["publicRegister","heroRegister","howRegister","bottomRegister"].forEach(id=>$(id).onclick=()=>openAuth("register"));
