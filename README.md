@@ -38,7 +38,7 @@ Não publique nem compartilhe segredos. Guarde uma cópia segura de `TOKEN_ENCRY
 | POST | /api/clips | API key Bearer |
 | GET | /api/clips | Sessão ou API key Bearer |
 | GET | /api/clips/:id | Sessão ou API key Bearer |
-| GET | /api/clips/create?key=... | API key na URL; integração HTTP de bots |
+| GET | /api/clips/create?key=... | API key na URL; resposta em texto para URL fetch |\n| POST | /api/clips/create?key=... | API key na URL; resposta JSON para ação API call do WizeBot |
 
 ## Configurar um bot
 1. Entre no Bob Lost Clip e conecte sua conta Twitch.
@@ -54,7 +54,7 @@ Exemplo:
 
 O nome do comando (por exemplo `!clip`) é definido no painel do bot. A chave na URL é uma credencial: mantenha o comando restrito à configuração privada do bot, nunca a publique em mensagens ou overlays. Se a chave vazar, revogue-a em **Minha API** e gere outra.
 
-A criação de clips é assíncrona na Twitch. A API retorna o endereço do clip assim que a Twitch fornece o identificador; a página pode levar alguns instantes para ficar disponível.
+A criação de clips é assíncrona na Twitch. A API retorna o endereço do clip assim que a Twitch fornece o identificador; a página pode levar alguns instantes para ficar disponível.\n\nPara o WizeBot, use a ação **API call (URL)** com método POST e a URL gerada na aba Integrações. A resposta segue o formato JSON esperado pelo WizeBot: `{ "status": "OK", "text_to_return": "URL_DO_CLIP" }`; quando não for possível criar o clip, retorna `status: "KO"` com a explicação.
 
 ## API com cabeçalho
 ```http
