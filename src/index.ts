@@ -291,7 +291,7 @@ function createChatClipHandler(integration:string,timeoutMs:number){
    console.info(JSON.stringify({event:"clip_command",integration,userId,outcome:"created",clipId:clip.id,durationMs:Date.now()-startedAt}));
    return res.status(200).type("text").send("🎬 Clip criado com sucesso: https://clips.twitch.tv/"+clip.id);
   }catch(error){
-   const err=error as {status?:number;code?:string};
+   const err=error as {status?:number;code?:string;twitchMessage?:string;rateLimit?:{reset?:string|null;remaining?:string|null}};
    const errorName=error instanceof Error ? error.name : "INTERNAL_ERROR";
    console.error(JSON.stringify({event:"clip_command",integration,userId,outcome:"failed",status:err.status??500,code:err.code??errorName,twitchMessage:err.twitchMessage??null,rateLimit:err.rateLimit??null,durationMs:Date.now()-startedAt}));
    return res.status(200).type("text").send(clipCommandErrorText(error));
