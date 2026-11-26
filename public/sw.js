@@ -1,4 +1,4 @@
-const CACHE_NAME="bob-lost-clips-shell-v18";
+const CACHE_NAME="bob-lost-clips-shell-v20";
 const SHELL=["/","/styles.css","/app.js","/manifest.webmanifest","/icons/icon.svg","/images/mobile-creator.svg","/images/live-moderation.svg","/images/clip-workflow.svg"];
 self.addEventListener("install",event=>{
  event.waitUntil(caches.open(CACHE_NAME).then(cache=>cache.addAll(SHELL)).then(()=>self.skipWaiting()));
@@ -21,9 +21,10 @@ self.addEventListener("fetch",event=>{
   return;
  }
  if(SHELL.includes(url.pathname)||url.pathname.startsWith("/icons/")||url.pathname.startsWith("/images/")){
-  event.respondWith(caches.match(request).then(cached=>cached||fetch(request).then(response=>{
+  // Network-first: nunca servir app.js/styles.css antigos enquanto houver conexão.
+  event.respondWith(fetch(new Request(request,{cache:"no-cache"})).then(response=>{
    if(response.ok){const copy=response.clone();caches.open(CACHE_NAME).then(cache=>cache.put(request,copy));}
    return response;
-  })));
+  }).catch(()=>caches.match(request)));
  }
 });
