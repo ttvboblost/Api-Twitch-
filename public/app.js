@@ -135,26 +135,85 @@ function observeReveal(){
  targets.forEach(el=>{if(!el.classList.contains("revealed"))revealObserver.observe(el);});
 }
 
-// Temas: padrão do dispositivo, claro, escuro e natalino.
-const themeSelect=$("themeSelect"),themeDescription=$("themeDescription");
-function applyTheme(choice){
- const selected=["system","light","dark","christmas"].includes(choice)?choice:"system";
- document.documentElement.dataset.theme=selected;
- try{localStorage.setItem("bob-lost-clips-theme",selected);}catch{}
- if(themeSelect)themeSelect.value=selected;
- if(themeDescription)themeDescription.textContent=({
-  system:"O tema padrão acompanha a configuração de aparência do seu celular ou computador.",
-  light:"Tema claro para ambientes iluminados.",
-  dark:"Tema escuro original do Bob Lost Clips.",
-  christmas:"Edição especial de Natal com cores festivas, brilho e neve."
- })[selected];
- const meta=document.querySelector('meta[name="theme-color"]');
- if(meta)meta.content=selected==="light"?"#f3f6fb":selected==="christmas"?"#10251e":"#0b1020";
+// Aparência base escolhida pelo usuário; temas comemorativos são automáticos e temporários.
+const themeSelect=$("themeSelect"),themeDescription=$("themeDescription"),seasonStatus=$("seasonStatus");
+const themePreferenceKey="bob-lost-clips-theme";
+const pad2=n=>String(n).padStart(2,"0");
+const localDate=(year,month,day)=>new Date(year,month-1,day);
+const easterSunday=year=>{
+ const a=year%19,b=Math.floor(year/100),c=year%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3);
+ const h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451);
+ const month=Math.floor((h+l-7*m+114)/31),day=((h+l-7*m+114)%31)+1;
+ return localDate(year,month,day);
+};
+const addDays=(date,days)=>{const result=new Date(date);result.setDate(result.getDate()+days);return result;};
+const nthWeekday=(year,month,weekday,nth)=>{
+ const first=localDate(year,month,1);
+ return localDate(year,month,1+((7+weekday-first.getDay())%7)+(nth-1)*7);
+};
+const seasonalCalendar=year=>{
+ const easter=easterSunday(year),carnivalSaturday=addDays(easter,-50),carnivalTuesday=addDays(easter,-47);
+ const corpus=addDays(easter,60);
+ const day=(date)=>date.getDate(),month=(date)=>date.getMonth()+1;
+ const fixed=(name,label,emoji,start,end,color)=>({name,label,emoji,start:localDate(year,start[0],start[1]),end:localDate(year,end[0],end[1]),color});
+ return [
+  fixed("newyear","Ano Novo","🎆",[1,1],[1,3],"#18345b"),
+  {name:"carnival",label:"Carnaval",emoji:"🎭",start:carnivalSaturday,end:carnivalTuesday,color:"#50216f"},
+  {name:"easter",label:"Páscoa",emoji:"🐣",start:addDays(easter,-2),end:easter,color:"#554080"},
+  fixed("tiradentes","Tiradentes","🇧🇷",[4,19],[4,22],"#174c38"),
+  fixed("labor","Dia do Trabalhador","🛠️",[4,30],[5,2],"#254c65"),
+  {name:"mothers",label:"Dia das Mães",emoji:"🌷",start:addDays(nthWeekday(year,5,0,2),-1),end:addDays(nthWeekday(year,5,0,2),1),color:"#7a3458"},
+  {name:"corpus",label:"Corpus Christi",emoji:"✨",start:addDays(corpus,-1),end:addDays(corpus,1),color:"#51427d"},
+  fixed("valentines","Dia dos Namorados","❤️",[6,10],[6,13],"#702c4b"),
+  fixed("saojoao","São João e Festas Juninas","🔥",[6,19],[6,25],"#78451e"),
+  {name:"fathers",label:"Dia dos Pais",emoji:"👔",start:addDays(nthWeekday(year,8,0,2),-1),end:addDays(nthWeekday(year,8,0,2),1),color:"#24506a"},
+  fixed("halloween","Halloween","🎃",[10,25],[10,31],"#633b19"),
+  fixed("republic","Proclamação da República","🇧🇷",[11,14],[11,16],"#174c38"),
+  fixed("christmas","Natal","🎄",[12,1],[12,25],"#16452e"),
+  {name:"newyear",label:"Ano Novo",emoji:"🎆",start:localDate(year,12,26),end:localDate(year+1,1,3),color:"#18345b"}
+ ];
+};
+function activeSeason(now=new Date()){
+ const today=localDate(now.getFullYear(),now.getMonth()+1,now.getDate()).getTime();
+ for(const year of [now.getFullYear()-1,now.getFullYear(),now.getFullYear()+1]){
+  const season=seasonalCalendar(year).find(item=>today>=item.start.getTime()&&today<=item.end.getTime());
+  if(season)return season;
+ }
+ return null;
 }
-let savedTheme="system";try{savedTheme=localStorage.getItem("bob-lost-clips-theme")||"system";}catch{}
-applyTheme(savedTheme);
-if(themeSelect)themeSelect.addEventListener("change",()=>applyTheme(themeSelect.value));
+let savedTheme="system";
+try{savedTheme=localStorage.getItem(themePreferenceKey)||"system";}catch{}
+if(!["system","light","dark"].includes(savedTheme))savedTheme="system";
+function applyTheme(){
+ const season=activeSeason();
+ const deviceLight=window.matchMedia?.("(prefers-color-scheme: light)").matches;
+ const base=savedTheme==="system"?(deviceLight?"light":"dark"):savedTheme;
+ const active=season?.name||base;
+ document.documentElement.dataset.theme=active;
+ if(themeSelect)themeSelect.value=savedTheme;
+ if(themeDescription){
+  themeDescription.textContent=season
+   ? season.emoji+" "+season.label+" está ativo automaticamente até "+season.end.toLocaleDateString("pt-BR")+". Depois, o tema escolhido em Aparência base volta sozinho."
+   : "Nenhuma edição comemorativa ativa agora. A próxima edição entra automaticamente pelo calendário.";
+ }
+ if(seasonStatus){seasonStatus.dataset.active=season?"true":"false";}
+ const meta=document.querySelector('meta[name="theme-color"]');
+ if(meta)meta.content=active==="light"?"#f3f6fb":season?.color||"#0b1020";
+}
+if(themeSelect)themeSelect.addEventListener("change",()=>{
+ savedTheme=themeSelect.value;
+ try{localStorage.setItem(themePreferenceKey,savedTheme);}catch{}
+ applyTheme();
+});
 const publicTheme=$("publicTheme");
-if(publicTheme)publicTheme.addEventListener("click",()=>{const choices=["system","light","dark","christmas"];const current=document.documentElement.dataset.theme||"system";applyTheme(choices[(choices.indexOf(current)+1)%choices.length]);});
+if(publicTheme)publicTheme.addEventListener("click",()=>{
+ const choices=["system","light","dark"];
+ savedTheme=choices[(choices.indexOf(savedTheme)+1)%choices.length];
+ try{localStorage.setItem(themePreferenceKey,savedTheme);}catch{}
+ applyTheme();
+});
+window.matchMedia?.("(prefers-color-scheme: light)").addEventListener?.("change",()=>{if(savedTheme==="system")applyTheme();});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)applyTheme();});
+applyTheme();
 
 observeReveal();
