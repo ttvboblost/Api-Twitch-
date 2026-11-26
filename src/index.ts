@@ -256,9 +256,10 @@ app.get("/api/clips/create",requireChatApiKey,async(req,res)=>{
    console.warn(JSON.stringify({event:"clip_command",userId,outcome:"not_created",durationMs:Date.now()-startedAt}));
    return res.status(200).type("text").send("BOB LOST CLIPS: a Twitch não retornou o clip. Confirme se a live está ativa e tente novamente.");
   }
-  const name=String(clip.display_name||"Clip da live").replace(/[\\r\\n]+/g," ").trim();
+  const name=String(clip.display_name||"Clip da live").replaceAll("\\r"," ").replaceAll("\\n"," ").trim();
   console.info(JSON.stringify({event:"clip_command",userId,outcome:"created",clipId:clip.id,durationMs:Date.now()-startedAt}));
   return res.status(200).type("text").send("🎬 BOB LOST CLIPS | Clip capturado: "+name+" | https://clips.twitch.tv/"+clip.id);
+ }catch(error){
   const err=error as {status?:number;code?:string};
   const errorName=error instanceof Error ? error.name : "INTERNAL_ERROR";
   console.error(JSON.stringify({event:"clip_command",userId,outcome:"failed",status:err.status??500,code:err.code??errorName,durationMs:Date.now()-startedAt}));
