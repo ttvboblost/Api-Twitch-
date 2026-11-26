@@ -112,5 +112,32 @@ jobs:
           const queryKeyText = await queryKeyCheck.text();
           if (queryKeyCheck.status !== 200 || !queryKeyText.includes("chave API inválida")) throw new Error("Chave de URL inválida deve retornar instrução legível para o chat.");
           console.log("PASS database-backed bot URL key rejection with chat-readable error");
+          if (!js.text.includes('"$(urlfetch "+url+")"') || !js.text.includes('"$(customapi "+url+")"')) {
+            throw new Error("Nightbot e StreamElements devem receber a sintaxe oficial de URL fetch.");
+          }
+          console.log("PASS Nightbot urlfetch and StreamElements customapi command syntax");
+          for (const integration of ["nightbot", "streamelements"]) {
+            const response = await fetch(
+              base + "/api/clips/create?key=" + invalidKey + "&integration=" + integration,
+              { cache: "no-store", signal: AbortSignal.timeout(15000) }
+            );
+            const body = await response.text();
+            const bytes = Buffer.byteLength(body, "utf8");
+            const contentType = response.headers.get("content-type") ?? "";
+            const cacheControl = response.headers.get("cache-control") ?? "";
+            if (response.status !== 200 || !contentType.includes("text/plain")) {
+              throw new Error(integration + " deve receber HTTP 200 em texto simples.");
+            }
+            if (!body.includes("chave API inválida") || bytes >= 400) {
+              throw new Error(integration + " recebeu mensagem ausente ou maior que o limite de 400 bytes/caracteres.");
+            }
+            if (response.headers.get("x-boblost-integration") !== integration) {
+              throw new Error(integration + " não foi identificado corretamente pelo endpoint.");
+            }
+            if (!cacheControl.includes("no-store")) {
+              throw new Error(integration + " não pode receber uma resposta armazenável em cache.");
+            }
+            console.log("PASS " + integration + " endpoint response format, size, attribution and cache policy (" + bytes + " bytes)");
+          }
           console.log("All deployed smoke tests passed.");
           NODE
