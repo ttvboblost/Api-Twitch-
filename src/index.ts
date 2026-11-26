@@ -100,7 +100,7 @@ app.get("/auth/twitch/callback",async(req,res,next)=>{
  try{
   if(req.query.error) return res.status(400).json({error:"authorization_denied",detail:req.query.error_description??req.query.error});
   const state=String(req.query.state??"");
-  if(!req.session.userId || !req.session.oauthState || !crypto.timingSafeEqual(Buffer.from(state),Buffer.from(req.session.oauthState)) || Date.now()-(req.session.oauthStartedAt??0)>600000)
+  if(!req.session.userId || !req.session.oauthState || (state.length!==req.session.oauthState.length || !crypto.timingSafeEqual(Buffer.from(state),Buffer.from(req.session.oauthState))) || Date.now()-(req.session.oauthStartedAt??0)>600000)
    return res.status(400).json({error:"invalid_state",message:"Faça login e tente conectar a Twitch novamente."});
   const code=String(req.query.code??"");
   if(!code)return res.status(400).json({error:"missing_code"});
