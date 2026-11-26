@@ -1,8 +1,8 @@
 {
-  "name": "api-twitch-clips",
+  "name": "bob-lost-clip",
   "version": "1.0.0",
   "private": false,
-  "description": "API REST para autenticar na Twitch e criar/consultar clips.",
+  "description": "Bob Lost Clip — API REST para criar e consultar clips da Twitch.",
   "type": "module",
   "scripts": { "dev": "tsx watch src/index.ts", "build": "tsc -p tsconfig.json", "start": "node dist/index.js" },
   "engines": { "node": ">=20" },
