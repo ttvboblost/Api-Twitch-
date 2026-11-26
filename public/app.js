@@ -2,9 +2,9 @@ const pages=[...document.querySelectorAll(".page")],nav=[...document.querySelect
 let authMode="login",currentUser=null;
 const $=id=>document.getElementById(id);
 const appShell=document.querySelector(".app"),publicHome=$("publicHome");
-function showPublicHome(){if(appShell)appShell.hidden=true;if(publicHome)publicHome.hidden=false;window.scrollTo({top:0,behavior:"smooth"});}
+function showPublicHome(){if(appShell)appShell.hidden=true;if(publicHome)publicHome.hidden=false;window.scrollTo({top:0,behavior:"smooth"});requestAnimationFrame(observeReveal);}
 function showAppShell(){if(publicHome)publicHome.hidden=true;if(appShell)appShell.hidden=false;}
-function showPage(id){showAppShell();pages.forEach(p=>p.classList.toggle("show",p.id===id));nav.forEach(n=>n.classList.toggle("active",n.dataset.page===id));$("crumb").textContent=({dashboard:"Dashboard",api:"Minha API",integrations:"Integrações",history:"Histórico de clips",settings:"Configurações",about:"Sobre",privacy:"Privacidade",security:"Segurança"})[id]||"Dashboard";$("sidebar").classList.remove("open");requestAnimationFrame(observeReveal);}
+function showPage(id){showAppShell();window.scrollTo({top:0,behavior:"instant"});pages.forEach(p=>p.classList.toggle("show",p.id===id));nav.forEach(n=>n.classList.toggle("active",n.dataset.page===id));$("crumb").textContent=({dashboard:"Dashboard",api:"Minha API",integrations:"Integrações",history:"Histórico de clips",settings:"Configurações",about:"Sobre",privacy:"Privacidade",security:"Segurança"})[id]||"Dashboard";$("sidebar").classList.remove("open");requestAnimationFrame(observeReveal);}
 nav.forEach(n=>n.addEventListener("click",()=>showPage(n.dataset.page)));
 $("menu").onclick=()=>$("sidebar").classList.toggle("open");
 function notice(message,error=false){const el=$("authNotice");el.textContent=message;el.classList.add("show");el.style.color=error?"#ff8b8b":"#8ee0b2";}
@@ -27,7 +27,7 @@ $("togglePassword").onclick=()=>{const field=$("authPassword"),visible=field.typ
 document.querySelectorAll("[data-public-scroll]").forEach(link=>link.addEventListener("click",event=>{event.preventDefault();$(link.dataset.publicScroll).scrollIntoView({behavior:"smooth"});}));
 $("connectTop").onclick=$("connectEmpty").onclick=()=>{if(!currentUser)return openAuth();location.href="/auth/twitch";};
 $("closeModal").onclick=()=>modal.classList.remove("open");
-modal.addEventListener("click",e=>{if(e.target===modal)modal.classList.remove("open");});
+modal.addEventListener("click",e=>{if(e.target===modal)modal.classList.remove("open");});\ndocument.addEventListener("keydown",e=>{if(e.key==="Escape")modal.classList.remove("open");});
 $("authSwitch").onclick=()=>openAuth(authMode==="login"?"register":"login");
 $("authSubmit").onclick=async()=>{
  const email=$("authEmail").value.trim(),password=$("authPassword").value;
