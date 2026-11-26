@@ -55,7 +55,8 @@ jobs:
           if (!icon.response.ok || !icon.text.includes("<svg") || !icon.text.includes("stripes")) throw new Error("Ícone de claquete não foi servido.");
           console.log("PASS clapperboard icon");
           const sw = await get("/sw.js");
-          if (!sw.response.ok || !sw.text.includes("bob-lost-clips-shell-v7") || sw.text.includes('"/api/')) throw new Error("Service worker/cache inválido.");
+          const shell = sw.text.match(/const SHELL=\[(.*?)\];/s)?.[1] ?? "";
+          if (!sw.response.ok || !sw.text.includes("bob-lost-clips-shell-v7") || !shell || shell.includes("/api") || !sw.text.includes('url.pathname.startsWith("/api/")')) throw new Error("Service worker/cache inválido.");
           console.log("PASS service worker and private-route exclusion");
           for (const path of ["/styles.css", "/app.js"]) {
             const asset = await get(path);
