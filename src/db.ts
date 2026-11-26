@@ -16,6 +16,8 @@ export async function initializeDatabase() {
       id BIGSERIAL PRIMARY KEY,
       email TEXT NOT NULL UNIQUE,
       password_hash TEXT NOT NULL,
+      locale TEXT NOT NULL DEFAULT 'pt-BR',
+      country_code TEXT,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
     CREATE TABLE IF NOT EXISTS twitch_accounts (
@@ -46,4 +48,5 @@ export async function initializeDatabase() {
     CREATE INDEX IF NOT EXISTS clips_user_created_idx ON clips(user_id, created_at DESC);
     CREATE INDEX IF NOT EXISTS api_keys_user_idx ON api_keys(user_id);
   `);
+  await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS locale TEXT NOT NULL DEFAULT 'pt-BR'; ALTER TABLE users ADD COLUMN IF NOT EXISTS country_code TEXT;`);
 }
