@@ -187,12 +187,12 @@ app.delete("/api/keys/:id",requireLogin,async(req,res,next)=>{
  try{const r=await pool.query("DELETE FROM api_keys WHERE id=$1 AND user_id=$2 RETURNING id",[req.params.id,req.session.userId]);if(!r.rowCount)return res.status(404).json({error:"key_not_found"});res.json({revoked:true});}catch(e){next(e);}
 });
 
-const clipSchema=z.object({hasDelay:z.boolean().optional()}).strict();
+const clipSchema=z.object({hasDelay:z.boolean().optional(),name:z.string().trim().max(100).optional()}).strict();
 app.post("/api/clips",requireApiKey,async(req,res,next)=>{
  try{
   const parsed=clipSchema.safeParse(req.body??{});
   if(!parsed.success)return res.status(400).json({error:"validation_error",details:parsed.error.flatten()});
-  const result=await createClip(req.apiUserId!,parsed.data.hasDelay??false);
+  const result=await createClip(req.apiUserId!,parsed.data.hasDelay??false,parsed.data.name);
   const clip=result.data[0]??null;
   if(!clip)return res.status(409).json({status:"not_created",message:"A Twitch não retornou um ID de clip. Confirme se o canal está ao vivo e tente novamente."});
   return res.status(202).json({status:"processing",clip,message:"Clip solicitado. A Twitch pode levar alguns instantes para disponibilizar o vídeo."});
@@ -201,24 +201,26 @@ app.post("/api/clips",requireApiKey,async(req,res,next)=>{
 
 app.post("/api/clips/create",requireUrlApiKey,async(req,res,next)=>{
  try{
-  const result=await createClip(req.apiUserId!,false);
+  const result=await createClip(req.apiUserId!,false,typeof req.query.name==="string"?req.query.name:undefined);
   const clip=result.data[0]??null;
   if(!clip)return res.status(200).json({status:"KO",text_to_return:"Não foi possível criar o clip. Confirme se o canal está ao vivo e tente novamente."});
-  return res.status(200).json({status:"OK",text_to_return:"https://clips.twitch.tv/"+clip.id});
+  const name=typeof req.query.name==="string"&&req.query.name.trim()?req.query.name.trim().slice(0,100):"Clip da live";
+  return res.status(200).json({status:"OK",text_to_return:"🎬 BOB LOST CLIPS | Clip capturado: "+name+" | https://clips.twitch.tv/"+clip.id});
  }catch(e){next(e);}
 });
 
 app.get("/api/clips/create",requireUrlApiKey,async(req,res,next)=>{
  try{
-  const result=await createClip(req.apiUserId!,false);
+  const result=await createClip(req.apiUserId!,false,typeof req.query.name==="string"?req.query.name:undefined);
   const clip=result.data[0]??null;
   if(!clip)return res.status(200).type("text").send("Não foi possível criar o clip. Confirme se o canal está ao vivo e tente novamente.");
-  return res.status(200).type("text").send("https://clips.twitch.tv/"+clip.id);
+  const name=typeof req.query.name==="string"&&req.query.name.trim()?req.query.name.trim().slice(0,100):"Clip da live";
+  return res.status(200).type("text").send("🎬 BOB LOST CLIPS | Clip capturado: "+name+" | https://clips.twitch.tv/"+clip.id);
  }catch(e){next(e);}
 });
 
 app.get("/api/clips",requireUserOrApiKey,async(req,res,next)=>{
- try{const r=await pool.query("SELECT twitch_clip_id,edit_url,created_at FROM clips WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100",[req.apiUserId]);res.json({clips:r.rows});}catch(e){next(e);}
+ try{const r=await pool.query("SELECT twitch_clip_id,edit_url,display_name,created_at FROM clips WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100",[req.apiUserId]);res.json({clips:r.rows});}catch(e){next(e);}
 });
 app.get("/api/clips/:id",requireUserOrApiKey,async(req,res,next)=>{
  try{const result=await findClip(req.apiUserId!,req.params.id);res.json({ready:result.data.length>0,clips:result.data});}catch(e){next(e);}
