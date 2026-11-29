@@ -51,5 +51,5 @@ export async function initializeDatabase() {
   `);
   // Migrações aditivas e idempotentes. Nunca sobrescrever preferências dos usuários
   // durante a inicialização do serviço.
-  await pool.query(`ALTER TABLE clips ADD COLUMN IF NOT EXISTS display_name TEXT; ALTER TABLE users ADD COLUMN IF NOT EXISTS locale TEXT DEFAULT NULL; ALTER TABLE users ADD COLUMN IF NOT EXISTS country_code TEXT; ALTER TABLE users ALTER COLUMN locale DROP NOT NULL; ALTER TABLE users ALTER COLUMN locale DROP DEFAULT;`);
+  await pool.query(`ALTER TABLE clips ADD COLUMN IF NOT EXISTS display_name TEXT; ALTER TABLE users ADD COLUMN IF NOT EXISTS locale TEXT DEFAULT NULL; ALTER TABLE users ADD COLUMN IF NOT EXISTS country_code TEXT; ALTER TABLE users ALTER COLUMN locale DROP NOT NULL; ALTER TABLE users ALTER COLUMN locale DROP DEFAULT; ALTER TABLE users ALTER COLUMN email DROP NOT NULL; ALTER TABLE users ALTER COLUMN password_hash DROP NOT NULL;`);
 }
