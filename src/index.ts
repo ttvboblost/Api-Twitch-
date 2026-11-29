@@ -5,7 +5,6 @@ import cors from "cors";
 import helmet from "helmet";
 import session from "express-session";
 import connectPgSimple from "connect-pg-simple";
-import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { config, twitchConfigured, twitchConfigStatus } from "./config.js";
 import { pool, initializeDatabase } from "./db.js";
@@ -29,18 +28,25 @@ app.all(/^\/admin(?:\/.*)?$/i,(_req,res)=>{
 app.all(/^\/admin\.html$/i,(_req,res)=>{
   res.status(404).type("text").send("404 - Página não encontrada");
 });
+// Revalidate app shell and PWA entry assets so installed clients do not keep an
+// obsolete login screen after a release. The service worker intentionally does
+// not cache API responses or private application data.
+app.use((req,res,next)=>{
+  if (["/","/index.html","/sw.js","/manifest.webmanifest","/app.js"].includes(req.path)) {
+    res.setHeader("Cache-Control","no-cache, must-revalidate");
+  }
+  next();
+});
 app.use(express.static(path.resolve("public")));
 app.use(session({
   store:new PgStore({pool,createTableIfMissing:true,tableName:"user_sessions",ttl:7*24*60*60}),
   secret:config.SESSION_SECRET,
   resave:false,
   saveUninitialized:false,
-  name:"bobclip.sid",
+  name:"bobclip.twitch.sid",
   cookie:{httpOnly:true,secure:config.NODE_ENV==="production",sameSite:"lax",maxAge:7*24*60*60*1000}
 }));
 
-const emailSchema=z.string().trim().email().max(254).transform(v=>v.toLowerCase());
-const passwordSchema=z.string().min(10).max(128);
 function requireLogin(req:Request,res:Response,next:NextFunction){
   if(!req.session.userId) return res.status(401).json({error:"login_required",message:"Entre na sua conta para continuar."});
   next();
@@ -151,39 +157,19 @@ function clipCommandErrorText(error:unknown){
 app.get("/",(_req,res)=>res.sendFile(path.resolve("public/index.html")));
 app.get("/health",(_req,res)=>res.json({status:"ok",time:new Date().toISOString(),integrations:{twitch:{configured:twitchConfigured,...twitchConfigStatus,environmentKeys:Object.keys(process.env).filter(key=>key.toUpperCase().includes("TWITCH")).sort()}}}));
 app.get("/docs",(_req,res)=>res.type("text").send([
- "POST /api/register { email, password }","POST /api/login { email, password }","POST /api/logout",
- "GET /api/me","GET /auth/twitch (login required)","GET /auth/twitch/callback",
+ "POST /api/logout",
+ "GET /api/me","GET /auth/twitch (Twitch OAuth login and automatic account creation)","GET /auth/twitch/callback (Twitch identity mapping)",
  "GET /api/auth/status (login required)","DELETE /api/auth/twitch",
  "POST /api/keys { label? } (login required; key shown once)","GET /api/keys","DELETE /api/keys/:id",
  "POST /api/clips (Bearer API_KEY; { hasDelay? })","GET /api/clips/nightbot?key=API_KEY (URL fetch exclusivo do Nightbot)", "GET /api/clips/streamelements?key=API_KEY (customapi exclusivo do StreamElements)", "GET /api/clips/wizebot?key=API_KEY (urlcall exclusivo do WizeBot)", "POST /api/clips/wizebot?key=API_KEY (resposta JSON para adv_urlcall)", "GET /api/clips/create?key=API_KEY (rota legada em texto)", "POST /api/clips/create?key=API_KEY (compatibilidade WizeBot)","GET /api/clips (Bearer API_KEY)","GET /api/clips/:id (Bearer API_KEY)"
 ].join("\n")));
 
-app.post("/api/register",async(req,res,next)=>{
- try{
-  const parsed=z.object({email:emailSchema,password:passwordSchema}).strict().safeParse(req.body);
-  if(!parsed.success) return res.status(400).json({error:"validation_error",message:"Confira o e-mail e a senha: use um e-mail válido e uma senha com pelo menos 10 caracteres (máximo 128).",details:parsed.error.flatten()});
-  const hash=await bcrypt.hash(parsed.data.password,12);
-  const user=await pool.query("INSERT INTO users(email,password_hash) VALUES($1,$2) RETURNING id,email,created_at",[parsed.data.email,hash]);
-  await establishSession(req,Number(user.rows[0].id));
-  return res.status(201).json({user:user.rows[0]});
- }catch(e){
-  if((e as {code?:string}).code==="23505") return res.status(409).json({error:"email_already_registered"});
-  next(e);
- }
-});
-app.post("/api/login",async(req,res,next)=>{
- try{
-  const parsed=z.object({email:emailSchema,password:z.string().min(1).max(128)}).strict().safeParse(req.body);
-  if(!parsed.success) return res.status(400).json({error:"validation_error",message:"Confira o e-mail e a senha informados.",details:parsed.error.flatten()});
-  const result=await pool.query("SELECT id,email,password_hash,created_at FROM users WHERE email=$1",[parsed.data.email]);
-  if(!result.rowCount || !(await bcrypt.compare(parsed.data.password,result.rows[0].password_hash))) return res.status(401).json({error:"invalid_credentials"});
-  await establishSession(req,Number(result.rows[0].id));
-  return res.json({user:{id:result.rows[0].id,email:result.rows[0].email,created_at:result.rows[0].created_at}});
- }catch(e){next(e);}
-});
+app.post("/api/register",(_req,res)=>res.status(410).json({error:"auth_method_changed",message:"O Bob Lost Clips agora usa exclusivamente o login com Twitch."}));
+app.post("/api/login",(_req,res)=>res.status(410).json({error:"auth_method_changed",message:"O Bob Lost Clips agora usa exclusivamente o login com Twitch."}));
+
 app.post("/api/logout",(req,res)=>req.session.destroy(err=>{if(err)return res.status(500).json({error:"logout_failed"});res.clearCookie("bobclip.sid");res.json({ok:true});}));
 app.get("/api/me",requireLogin,async(req,res,next)=>{
- try{const r=await pool.query("SELECT id,email,created_at,locale,country_code FROM users WHERE id=$1",[req.session.userId]);res.json({user:r.rows[0]??null});}catch(e){next(e);}
+ try{const r=await pool.query("SELECT u.id,u.email,u.created_at,u.locale,u.country_code,ta.login AS twitch_login,ta.twitch_user_id FROM users u LEFT JOIN twitch_accounts ta ON ta.user_id=u.id WHERE u.id=$1",[req.session.userId]);res.json({user:r.rows[0]??null});}catch(e){next(e);}
 });
 const localeSchema=z.enum(["pt-BR","en","es","zh-CN","zh-TW","fr","de","it","ja","ko","ru","ar","hi"]);
 app.put("/api/preferences",requireLogin,async(req,res,next)=>{
@@ -196,7 +182,7 @@ app.put("/api/preferences",requireLogin,async(req,res,next)=>{
  }catch(e){next(e);}
 });
 
-app.get("/auth/twitch",requireLogin,(_req,res,next)=>{
+app.get("/auth/twitch",(_req,res,next)=>{
  try{
   if(!twitchConfigured) return res.status(503).json({error:"twitch_not_configured"});
   const state=crypto.randomBytes(32).toString("hex");
@@ -208,13 +194,14 @@ app.get("/auth/twitch/callback",async(req,res,next)=>{
  try{
   if(req.query.error) return res.status(400).json({error:"authorization_denied",detail:req.query.error_description??req.query.error});
   const state=String(req.query.state??"");
-  if(!req.session.userId || !req.session.oauthState || (state.length!==req.session.oauthState.length || !crypto.timingSafeEqual(Buffer.from(state),Buffer.from(req.session.oauthState))) || Date.now()-(req.session.oauthStartedAt??0)>600000)
-   return res.status(400).json({error:"invalid_state",message:"Faça login e tente conectar a Twitch novamente."});
+  if(!req.session.oauthState || (state.length!==req.session.oauthState.length || !crypto.timingSafeEqual(Buffer.from(state),Buffer.from(req.session.oauthState))) || Date.now()-(req.session.oauthStartedAt??0)>600000)
+   return res.status(400).json({error:"invalid_state",message:"A autorização expirou. Inicie o login com Twitch novamente."});
   const code=String(req.query.code??"");
   if(!code)return res.status(400).json({error:"missing_code"});
-  const user=await authorize(req.session.userId,code);
+  const user=await authorize(code);
   delete req.session.oauthState;delete req.session.oauthStartedAt;
-  res.redirect("/?twitch=connected");
+  await establishSession(req,user.userId);
+  req.session.save(error=>{if(error)return next(error);res.redirect("/?twitch=connected");});
  }catch(e){next(e);}
 });
 app.get("/api/auth/status",requireLogin,async(req,res,next)=>{try{res.json(await connectionStatus(req.session.userId!));}catch(e){next(e);}});

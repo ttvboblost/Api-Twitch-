@@ -5,6 +5,7 @@ import { pool } from "./db.js";
 const HELIX = "https://api.twitch.tv/helix";
 const OAUTH = "https://id.twitch.tv/oauth2";
 const SCOPE = "clips:edit";
+const EMAIL_SCOPE = "user:read:email";
 const encryptionKey = crypto.createHash("sha256").update(config.TOKEN_ENCRYPTION_KEY).digest();
 
 function seal(value: string) {
@@ -59,27 +60,100 @@ async function request<T>(url: string, init: RequestInit = {}, timeoutMs = 8_000
 
 export function authorizationUrl(state: string) {
   const { clientId } = credentials();
-  const query = new URLSearchParams({ client_id: clientId, redirect_uri: config.TWITCH_REDIRECT_URI, response_type: "code", scope: SCOPE, state });
+  const query = new URLSearchParams({ client_id: clientId, redirect_uri: config.TWITCH_REDIRECT_URI, response_type: "code", scope: `${SCOPE} ${EMAIL_SCOPE}`, state });
   return `${OAUTH}/authorize?${query.toString()}`;
 }
 
-export async function authorize(userId: number, code: string) {
+export async function authorize(code: string) {
   const { clientId, clientSecret } = credentials();
   const form = new URLSearchParams({ client_id: clientId, client_secret: clientSecret, code, grant_type: "authorization_code", redirect_uri: config.TWITCH_REDIRECT_URI });
   const token = await request<{access_token:string;refresh_token:string;expires_in:number;scope:string[]}>(`${OAUTH}/token`, {
     method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: form
   });
-  if (!token.scope.includes(SCOPE)) throw new Error(`Permissão ${SCOPE} não concedida.`);
-  const identity = await request<{user_id:string;login?:string}>(`${OAUTH}/validate`, { headers: { Authorization: `OAuth ${token.access_token}` } });
-  await pool.query(`
-    INSERT INTO twitch_accounts(user_id,twitch_user_id,login,access_token,refresh_token,expires_at)
-    VALUES($1,$2,$3,$4,$5,NOW()+($6 * INTERVAL '1 second'))
-    ON CONFLICT(user_id) DO UPDATE SET twitch_user_id=EXCLUDED.twitch_user_id,login=EXCLUDED.login,
-      access_token=EXCLUDED.access_token,refresh_token=EXCLUDED.refresh_token,expires_at=EXCLUDED.expires_at,updated_at=NOW()
-  `, [userId,identity.user_id,identity.login ?? null,seal(token.access_token),seal(token.refresh_token),token.expires_in]);
-  return { userId: identity.user_id, login: identity.login ?? null };
-}
+  if (!token.scope.includes(SCOPE)) throw Object.assign(new Error(`Permissão ${SCOPE} não concedida.`), { status: 403 });
 
+  const identity = await request<{user_id:string;login?:string}>(`${OAUTH}/validate`, {
+    headers: { Authorization: `OAuth ${token.access_token}` }
+  });
+
+  // The verified Twitch email lets existing email/password accounts retain
+  // their clips and API keys when they migrate to Twitch-only sign-in.
+  let verifiedEmail: string | null = null;
+  if (token.scope.includes(EMAIL_SCOPE)) {
+    try {
+      const profile = await request<{data:Array<{id:string;login:string;email?:string}>}>(`${HELIX}/users`, {
+        headers: { "Client-Id": clientId, Authorization: `Bearer ${token.access_token}` }
+      });
+      const twitchProfile = profile.data.find(item => item.id === identity.user_id);
+      if (twitchProfile?.email) verifiedEmail = twitchProfile.email.trim().toLowerCase();
+    } catch (error) {
+      // Email lookup is only needed for legacy-account matching. A valid Twitch
+      // identity can still sign in when this optional lookup is unavailable.
+      console.warn("Twitch verified-email lookup unavailable; using Twitch ID mapping.");
+    }
+  }
+
+  const client = await pool.connect();
+  let userId: number;
+  try {
+    await client.query("BEGIN");
+    // Serialize concurrent first logins for the same Twitch account.
+    await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`bob-lost-clips:twitch:${identity.user_id}`]);
+
+    const linked = await client.query<{user_id:string}>(
+      "SELECT user_id FROM twitch_accounts WHERE twitch_user_id=$1 FOR UPDATE",
+      [identity.user_id]
+    );
+
+    if (linked.rowCount) {
+      userId = Number(linked.rows[0].user_id);
+    } else {
+      let matchedUser: {id:string} | undefined;
+      if (verifiedEmail) {
+        const match = await client.query<{id:string}>(
+          "SELECT id FROM users WHERE lower(email)=lower($1) ORDER BY id LIMIT 1 FOR UPDATE",
+          [verifiedEmail]
+        );
+        matchedUser = match.rows[0];
+      }
+
+      if (matchedUser) {
+        userId = Number(matchedUser.id);
+        const otherConnection = await client.query<{twitch_user_id:string}>(
+          "SELECT twitch_user_id FROM twitch_accounts WHERE user_id=$1 FOR UPDATE",
+          [userId]
+        );
+        if (otherConnection.rowCount && otherConnection.rows[0].twitch_user_id !== identity.user_id) {
+          throw Object.assign(
+            new Error("Este e-mail pertence a uma conta já vinculada a outra Twitch. Entre com a Twitch originalmente conectada para preservar os dados."),
+            { status: 409, code: "LEGACY_ACCOUNT_LINK_CONFLICT" }
+          );
+        }
+      } else {
+        const created = await client.query<{id:string}>(
+          "INSERT INTO users(email,password_hash) VALUES($1,NULL) RETURNING id",
+          [verifiedEmail]
+        );
+        userId = Number(created.rows[0].id);
+      }
+    }
+
+    await client.query(`
+      INSERT INTO twitch_accounts(user_id,twitch_user_id,login,access_token,refresh_token,expires_at)
+      VALUES($1,$2,$3,$4,$5,NOW()+($6 * INTERVAL '1 second'))
+      ON CONFLICT(user_id) DO UPDATE SET twitch_user_id=EXCLUDED.twitch_user_id,login=EXCLUDED.login,
+        access_token=EXCLUDED.access_token,refresh_token=EXCLUDED.refresh_token,expires_at=EXCLUDED.expires_at,updated_at=NOW()
+    `, [userId,identity.user_id,identity.login ?? null,seal(token.access_token),seal(token.refresh_token),token.expires_in]);
+
+    await client.query("COMMIT");
+    return { userId, twitchUserId: identity.user_id, login: identity.login ?? null };
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+}
 type Account = { twitch_user_id:string; login:string|null; access_token:string; refresh_token:string; expires_at:Date };
 async function loadAccount(userId: number): Promise<Account> {
   const found = await pool.query<Account>("SELECT * FROM twitch_accounts WHERE user_id=$1", [userId]);

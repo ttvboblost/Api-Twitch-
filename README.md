@@ -3,7 +3,9 @@
 Plataforma multiusuário para criar clips da Twitch por comandos em bots. Cada conta conecta sua própria Twitch, usa chaves de API individuais e acessa somente seus próprios clips.
 
 ## Recursos
-- Cadastro e login por e-mail e senha.
+- Login exclusivo por Twitch OAuth, no fluxo de autorização oficial da Twitch.
+- Criação automática de conta no primeiro acesso, sem cadastro por e-mail/senha.
+- Migração automática de contas antigas pela Twitch já vinculada ou pelo e-mail verificado autorizado na Twitch.
 - Sessões persistentes em PostgreSQL.
 - Conexão Twitch independente por usuário.
 - Tokens Twitch criptografados com AES-256-GCM no banco.
@@ -24,12 +26,10 @@ Não publique nem compartilhe segredos. Guarde uma cópia segura de `TOKEN_ENCRY
 ## Endpoints principais
 | Método | Rota | Acesso |
 |---|---|---|
-| POST | /api/register | Público |
-| POST | /api/login | Público |
-| POST | /api/logout | Sessão |
-| GET | /api/me | Sessão |
-| GET | /auth/twitch | Sessão |
-| GET | /auth/twitch/callback | OAuth |
+| GET | /auth/twitch | Público; inicia Twitch OAuth e cria a conta automaticamente |
+| GET | /auth/twitch/callback | OAuth; localiza ou cria o usuário |
+| POST | /api/logout | Sessão Twitch |
+| GET | /api/me | Sessão Twitch |
 | GET | /api/auth/status | Sessão |
 | DELETE | /api/auth/twitch | Sessão |
 | POST | /api/keys | Sessão |
@@ -44,10 +44,11 @@ Não publique nem compartilhe segredos. Guarde uma cópia segura de `TOKEN_ENCRY
 | POST | /api/clips/create?key=... | API key na URL; resposta JSON para ação API call do WizeBot |
 
 ## Configurar um bot
-1. Entre no Bob Lost Clips e conecte sua conta Twitch.
-2. Abra **Integrações** e gere uma chave exclusiva para o bot desejado.
-3. Copie a URL ou o comando exibido no painel e cadastre-o no comando personalizado do bot.
-4. Teste o comando durante uma transmissão ao vivo.
+1. Acesse o Bob Lost Clips e selecione **Entrar com Twitch**.
+2. Autorize o acesso na página oficial da Twitch. Sua conta será criada automaticamente na primeira autorização.
+3. Abra **Integrações** e gere uma chave exclusiva para o bot desejado.
+4. Copie a URL ou o comando exibido no painel e cadastre-o no comando personalizado do bot.
+5. Teste o comando durante uma transmissão ao vivo.
 
 Cada bot possui uma rota independente. O painel gera o caminho correto e mantém a chave individual da integração:
 
@@ -81,4 +82,7 @@ Content-Type: application/json
 3. Execute `npm install`, `npm run build` e `npm start`.
 4. Abra o painel e conecte sua Twitch.
 
-O GitHub armazena o código e o Render hospeda a aplicação. O workflow de CI compila o TypeScript em cada push para `main`.
+O GitHub armazena o código e o Render hospeda a aplicação. O workflow de CI compila o TypeScript e verifica o contrato de autenticação Twitch-only, as rotas de integração e o PWA. O monitor Keep Alive consulta `/health` periodicamente; a agenda do GitHub Actions pode sofrer atrasos, então ela não substitui um monitor externo de disponibilidade quando for necessária garantia mais rigorosa.
+
+### Migração de login antigo
+As contas existentes não são apagadas. No primeiro login pela Twitch, o sistema procura uma conexão Twitch já vinculada. Caso não exista, tenta localizar uma conta antiga usando somente o e-mail verificado fornecido pela Twitch com a permissão `user:read:email`. Quando houver correspondência, os clips e as chaves continuam associados ao mesmo usuário. Se a conta antiga já estiver vinculada a outra Twitch, o login é interrompido com um aviso para evitar sobrescrever ou misturar dados. O e-mail não é usado como credencial de login.

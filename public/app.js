@@ -1,5 +1,5 @@
-const pages=[...document.querySelectorAll(".page")],nav=[...document.querySelectorAll("[data-page]")],modal=document.getElementById("authModal");
-let authMode="login",currentUser=null;
+const pages=[...document.querySelectorAll(".page")],nav=[...document.querySelectorAll("[data-page]")];
+let currentUser=null;
 const $=id=>document.getElementById(id);
 const appShell=document.querySelector(".app"),publicHome=$("publicHome");
 const supportedLocales=["pt-BR","en","es","zh-CN","zh-TW","fr","de","it","ja","ko","ru","ar","hi"];
@@ -38,45 +38,26 @@ function showAppShell(){if(publicHome)publicHome.hidden=true;if(appShell)appShel
 function showPage(id){showAppShell();window.scrollTo({top:0,behavior:"instant"});pages.forEach(p=>p.classList.toggle("show",p.id===id));nav.forEach(n=>n.classList.toggle("active",n.dataset.page===id));$("crumb").textContent=({dashboard:"Dashboard",api:"Minha API",integrations:"Integrações",history:"Histórico de clips",settings:"Configurações",about:"Sobre",privacy:"Privacidade",security:"Segurança"})[id]||"Dashboard";$("sidebar").classList.remove("open");requestAnimationFrame(observeReveal);}
 nav.forEach(n=>n.addEventListener("click",()=>showPage(n.dataset.page)));
 $("menu").onclick=()=>$("sidebar").classList.toggle("open");
-function notice(message,error=false){const el=$("authNotice");el.textContent=message;el.classList.add("show");el.style.color=error?"#ff8b8b":"#8ee0b2";}
-function openAuth(mode="login") {authMode=mode;$("modalTitle").textContent=mode==="login"?"Bem-vindo de volta.":"Crie sua conta.";$("authDescription").textContent=mode==="login"?"Acesse sua conta para continuar.":"Comece a configurar sua Twitch e suas integrações.";$("authSubmit").textContent=mode==="login"?"Entrar na minha conta":"Criar minha conta";$("authSwitch").innerHTML=mode==="login"?"Ainda não tem conta? <b>Criar conta</b>":"Já tem uma conta? <b>Entrar</b>";$("authPassword").autocomplete=mode==="login"?"current-password":"new-password";$("authPassword").placeholder=mode==="login"?"Digite sua senha":"Mínimo de 10 caracteres";$("passwordHint").textContent=mode==="login"?"Use sua senha cadastrada para entrar.":"Sua senha deve ter pelo menos 10 caracteres.";$("authPassword").type="password";$("togglePassword").textContent="Mostrar";$("togglePassword").setAttribute("aria-label","Mostrar senha");$("authNotice").classList.remove("show");modal.classList.add("open");setTimeout(()=>$("authEmail").focus(),80);}
 async function api(url,options={}){const response=await fetch(url,{credentials:"same-origin",...options,headers:{"Content-Type":"application/json",...(options.headers||{})}});const data=await response.json().catch(()=>({}));if(!response.ok){const detail=data.details?.fieldErrors;const fields=detail?Object.entries(detail).flatMap(([field,errors])=>(errors||[]).map(message=>field+": "+message)).join(" · "):"";throw new Error(data.message||fields||data.error||"Não foi possível concluir.");}return data;}
 async function refresh(){
  let data;
- try{data=await api("/api/me");}catch{currentUser=null;$("loginTop").hidden=false;$("logoutTop").hidden=true;$("accountStatus").innerHTML='<i class="dot"></i> Desconectado';$("publicDashboard").hidden=true;$("publicLogout").hidden=true;$("publicLogin").hidden=false;$("publicRegister").hidden=false;document.querySelector(".hero-actions").hidden=false;$("howRegister").hidden=false;$("bottomRegister").hidden=false;showPublicHome();return;}
- currentUser=data.user;const preferredLocale=currentUser.locale||localStorage.getItem("bob-lost-clips-locale")||detectLocale();applyLanguage(preferredLocale);if(!currentUser.locale){api("/api/preferences",{method:"PUT",body:JSON.stringify({locale:preferredLocale})}).then(()=>{currentUser.locale=preferredLocale;}).catch(()=>{});}document.querySelector(".hero-actions").hidden=true;$("howRegister").hidden=true;$("bottomRegister").hidden=true;showPage("dashboard");$("loginTop").hidden=true;$("logoutTop").hidden=false;$("accountStatus").innerHTML='<i class="dot"></i> '+currentUser.email;const dash=$("publicDashboard"),out=$("publicLogout");if(dash)dash.hidden=false;if(out)out.hidden=false;$("publicLogin").hidden=true;$("publicRegister").hidden=true;
+ try{data=await api("/api/me");}catch{currentUser=null;$("loginTop").hidden=false;$("logoutTop").hidden=true;$("accountStatus").innerHTML='<i class="dot"></i> Desconectado';$("publicDashboard").hidden=true;$("publicLogout").hidden=true;$("publicLogin").hidden=false;document.querySelector(".hero-actions").hidden=false;$("howRegister").hidden=false;$("bottomRegister").hidden=false;showPublicHome();return;}
+ currentUser=data.user;const preferredLocale=currentUser.locale||localStorage.getItem("bob-lost-clips-locale")||detectLocale();applyLanguage(preferredLocale);if(!currentUser.locale){api("/api/preferences",{method:"PUT",body:JSON.stringify({locale:preferredLocale})}).then(()=>{currentUser.locale=preferredLocale;}).catch(()=>{});}document.querySelector(".hero-actions").hidden=true;$("howRegister").hidden=true;$("bottomRegister").hidden=true;showPage("dashboard");$("loginTop").hidden=true;$("logoutTop").hidden=false;$("accountStatus").innerHTML='<i class="dot"></i> @'+escapeHtml(currentUser.twitch_login||"Twitch");const dash=$("publicDashboard"),out=$("publicLogout");if(dash)dash.hidden=false;if(out)out.hidden=false;$("publicLogin").hidden=true;
  try{const twitch=await api("/api/auth/status");const connected=twitch.connected;document.querySelectorAll("#connectTop,#connectEmpty").forEach(b=>{b.textContent=connected?"Twitch conectada ✓":"Conectar Twitch ↗";b.disabled=false;});const status=$("dashboard").querySelector(".metric[style]");if(status)status.textContent=connected?"Conectada":"Não conectada";}catch(e){console.warn("Não foi possível carregar status Twitch:",e);}
  await loadHistory();
  await loadBotKeys();
 }
-$("loginTop").onclick=()=>openAuth("login");
+function beginTwitchLogin(){location.assign("/auth/twitch");}
+$("loginTop").onclick=beginTwitchLogin;
+$("publicLogin").onclick=beginTwitchLogin;
 $("publicDashboard").onclick=()=>showPage("dashboard");
 $("publicLogout").onclick=()=>$("logoutTop").click();
 $("backHome").onclick=()=>showPublicHome();
-["publicLogin","heroLogin"].forEach(id=>$(id).onclick=()=>openAuth("login"));
-["publicRegister","heroRegister","howRegister","bottomRegister"].forEach(id=>$(id).onclick=()=>openAuth("register"));
+["heroRegister","howRegister","bottomRegister"].forEach(id=>{const button=$(id);if(button)button.onclick=beginTwitchLogin;});
+$("heroLogin").onclick=()=>$("publicFeatures").scrollIntoView({behavior:"smooth"});
 document.querySelectorAll("[data-public-page]").forEach(button=>button.addEventListener("click",()=>showPage(button.dataset.publicPage)));
-document.querySelectorAll("[data-auth-page]").forEach(link=>link.addEventListener("click",event=>{event.preventDefault();modal.classList.remove("open");showPage(link.dataset.authPage);}));
-$("togglePassword").onclick=()=>{const field=$("authPassword"),visible=field.type==="password";field.type=visible?"text":"password";$("togglePassword").textContent=visible?"Ocultar":"Mostrar";$("togglePassword").setAttribute("aria-label",visible?"Ocultar senha":"Mostrar senha");};
 document.querySelectorAll("[data-public-scroll]").forEach(link=>link.addEventListener("click",event=>{event.preventDefault();$(link.dataset.publicScroll).scrollIntoView({behavior:"smooth"});}));
-$("connectTop").onclick=$("connectEmpty").onclick=()=>{if(!currentUser)return openAuth();location.href="/auth/twitch";};
-$("closeModal").onclick=()=>modal.classList.remove("open");
-modal.addEventListener("click",e=>{if(e.target===modal)modal.classList.remove("open");});
-document.addEventListener("keydown",e=>{if(e.key==="Escape")modal.classList.remove("open");});
-$("authSwitch").onclick=()=>openAuth(authMode==="login"?"register":"login");
-$("authSubmit").onclick=async()=>{
- const email=$("authEmail").value.trim(),password=$("authPassword").value;
- if(!email||!password){notice("Informe seu e-mail e sua senha.",true);return;}
- if(authMode==="register"&&password.length<10){notice("Sua senha precisa ter pelo menos 10 caracteres.",true);return;}
- $("authSubmit").disabled=true;$("authSubmit").textContent=authMode==="login"?"Entrando...":"Criando conta...";
- try{
-  const result=await api(authMode==="login"?"/api/login":"/api/register",{method:"POST",body:JSON.stringify({email,password})});
-  if(authMode==="register"&&!result.user){notice("O servidor não confirmou a criação da conta. Tente novamente.",true);return;}
-  modal.classList.remove("open");await refresh();
-  if(!currentUser){openAuth("login");notice("A conta foi enviada, mas a sessão não foi iniciada. Entre com o mesmo e-mail e senha.",true);}
- }catch(e){notice(e.message==="email_already_registered"?"Este e-mail já possui cadastro. Entre na sua conta.":e.message,true);}
- finally{$("authSubmit").disabled=false;$("authSubmit").textContent=authMode==="login"?"Entrar na minha conta":"Criar minha conta";}
-};
+$("connectTop").onclick=$("connectEmpty").onclick=beginTwitchLogin;
 $("logoutTop").onclick=async()=>{try{await api("/api/logout",{method:"POST"});currentUser=null;await refresh();}catch(e){alert(e.message);}};
 async function loadHistory(){try{const {clips}=await api("/api/clips");const area=$("historyArea");area.className="";area.innerHTML=clips.length?clips.map(c=>'<div class="service"><div><b>'+escapeHtml(c.display_name||c.twitch_clip_id)+'</b><div class="sub">'+escapeHtml(c.twitch_clip_id)+' · '+new Date(c.created_at).toLocaleString("pt-BR")+'</div></div><a target="_blank" rel="noopener" href="https://clips.twitch.tv/'+encodeURIComponent(c.twitch_clip_id)+'">Abrir clip ↗</a></div>').join(""):'Nenhum clip registrado ainda.';}catch(e){$("historyArea").textContent=e.message;}}
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
@@ -120,7 +101,7 @@ async function loadBotKeys(){
 }
 document.querySelectorAll(".bot-key").forEach(button=>button.addEventListener("click",async()=>{
  const bot=button.dataset.bot,target=$("bot-"+bot);
- if(!currentUser){openAuth();return;}
+ if(!currentUser){beginTwitchLogin();return;}
  if(button.disabled)return;
  const exists=Boolean(botKeyState[bot]?.exists);
  if(exists&&!confirm("Reiniciar a API do "+bot+"? A chave antiga será invalidada e você precisará atualizar o comando salvo nesse bot. As outras integrações não serão afetadas."))return;
