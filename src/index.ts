@@ -43,7 +43,7 @@ app.use(session({
   secret:config.SESSION_SECRET,
   resave:false,
   saveUninitialized:false,
-  name:"bobclip.sid",
+  name:"bobclip.twitch.sid",
   cookie:{httpOnly:true,secure:config.NODE_ENV==="production",sameSite:"lax",maxAge:7*24*60*60*1000}
 }));
 
