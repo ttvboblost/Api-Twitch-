@@ -54,7 +54,7 @@ $("publicDashboard").onclick=()=>showPage("dashboard");
 $("publicLogout").onclick=()=>$("logoutTop").click();
 $("backHome").onclick=()=>showPublicHome();
 ["heroRegister","howRegister","bottomRegister"].forEach(id=>{const button=$(id);if(button)button.onclick=beginTwitchLogin;});
-$("heroLogin").onclick=()=>$("#publicFeatures").scrollIntoView({behavior:"smooth"});
+$("heroLogin").onclick=()=>$("publicFeatures").scrollIntoView({behavior:"smooth"});
 document.querySelectorAll("[data-public-page]").forEach(button=>button.addEventListener("click",()=>showPage(button.dataset.publicPage)));
 document.querySelectorAll("[data-public-scroll]").forEach(link=>link.addEventListener("click",event=>{event.preventDefault();$(link.dataset.publicScroll).scrollIntoView({behavior:"smooth"});}));
 $("connectTop").onclick=$("connectEmpty").onclick=beginTwitchLogin;
