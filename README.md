@@ -26,12 +26,10 @@ Não publique nem compartilhe segredos. Guarde uma cópia segura de `TOKEN_ENCRY
 ## Endpoints principais
 | Método | Rota | Acesso |
 |---|---|---|
-| POST | /api/register | Público |
-| POST | /api/login | Público |
-| POST | /api/logout | Sessão |
-| GET | /api/me | Sessão |
-| GET | /auth/twitch | Sessão |
-| GET | /auth/twitch/callback | OAuth |
+| GET | /auth/twitch | Público; inicia Twitch OAuth e cria a conta automaticamente |
+| GET | /auth/twitch/callback | OAuth; localiza ou cria o usuário |
+| POST | /api/logout | Sessão Twitch |
+| GET | /api/me | Sessão Twitch |
 | GET | /api/auth/status | Sessão |
 | DELETE | /api/auth/twitch | Sessão |
 | POST | /api/keys | Sessão |
@@ -49,8 +47,8 @@ Não publique nem compartilhe segredos. Guarde uma cópia segura de `TOKEN_ENCRY
 1. Acesse o Bob Lost Clips e selecione **Entrar com Twitch**.
 2. Autorize o acesso na página oficial da Twitch. Sua conta será criada automaticamente na primeira autorização.
 3. Abra **Integrações** e gere uma chave exclusiva para o bot desejado.
-3. Copie a URL ou o comando exibido no painel e cadastre-o no comando personalizado do bot.
-4. Teste o comando durante uma transmissão ao vivo.
+4. Copie a URL ou o comando exibido no painel e cadastre-o no comando personalizado do bot.
+5. Teste o comando durante uma transmissão ao vivo.
 
 Cada bot possui uma rota independente. O painel gera o caminho correto e mantém a chave individual da integração:
 
