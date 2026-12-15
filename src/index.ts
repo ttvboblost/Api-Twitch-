@@ -160,6 +160,8 @@ app.get("/health",(_req,res)=>res.json({status:"ok",time:new Date().toISOString(
 app.get("/docs",(_req,res)=>res.type("text").send([
  "POST /api/logout",
  "GET /api/me","GET /auth/twitch (Twitch OAuth login and automatic account creation)","GET /auth/twitch/callback (Twitch identity mapping)",
+ "GET /studio-authorize.html (dedicated Studio authorization)","POST /api/studio/authorize (login required; dedicated key shown once)",
+ "GET /api/studio/management (Studio API key required)","POST /api/studio/management/revoke (revoke the dedicated Studio key)",
  "GET /api/auth/status (login required)","DELETE /api/auth/twitch",
  "POST /api/keys { label? } (login required; key shown once)","GET /api/keys","DELETE /api/keys/:id",
  "POST /api/clips (Bearer API_KEY; { hasDelay? })","GET /api/clips/nightbot?key=API_KEY (URL fetch exclusivo do Nightbot)", "GET /api/clips/streamelements?key=API_KEY (customapi exclusivo do StreamElements)", "GET /api/clips/wizebot?key=API_KEY (urlcall exclusivo do WizeBot)", "POST /api/clips/wizebot?key=API_KEY (resposta JSON para adv_urlcall)", "GET /api/clips/create?key=API_KEY (rota legada em texto)", "POST /api/clips/create?key=API_KEY (compatibilidade WizeBot)","GET /api/clips (Bearer API_KEY)","GET /api/clips/:id (Bearer API_KEY)"
