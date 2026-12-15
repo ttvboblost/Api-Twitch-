@@ -86,5 +86,16 @@ jobs:
             fail("O isolamento de clips por usuário precisa ser preservado.");
           }
           pass("Bot routes and per-user clip isolation");
+          const authorizePage = read("public/studio-authorize.js");
+          if (!api.includes("studioAuth") ||
+              !api.includes('app.post("/api/studio/authorize",requireLogin') ||
+              !api.includes("label='BOB LOST STUDIO'") ||
+              !api.includes('app.post("/api/studio/management/revoke",requireApiKey') ||
+              !authorizePage.includes("BOB_LOST_CLIPS_INTEGRATION") ||
+              !authorizePage.includes("event.origin!==expectedOrigin")) {
+            fail("The dedicated Studio OAuth popup, one-time key and revocation flow must remain available.");
+          }
+          pass("Dedicated Studio OAuth authorization and scoped key revocation");
+
           console.log("All source contract tests passed.");
           NODE
