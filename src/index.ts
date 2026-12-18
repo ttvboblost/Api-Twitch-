@@ -7,6 +7,7 @@ import session from "express-session";
 import connectPgSimple from "connect-pg-simple";
 import { z } from "zod";
 import { config, twitchConfigured, twitchConfigStatus } from "./config.js";
+import { checkContinuity } from "./continuity.js";
 import { pool, initializeDatabase } from "./db.js";
 import { authorizationUrl, authorize, connectionStatus, createClip, findClip, disconnectTwitch } from "./twitch.js";
 
@@ -372,5 +373,6 @@ app.use((error:unknown,_req:Request,res:Response,_next:NextFunction)=>{
 });
 
 initializeDatabase().then(()=>{
+ void checkContinuity(pool);
  app.listen(config.PORT,config.HOST,()=>console.log(`Bob Lost Clip em http://${config.HOST}:${config.PORT}`));
 }).catch(error=>{console.error("Falha ao iniciar banco de dados");process.exit(1);});
