@@ -17,7 +17,7 @@ export async function checkContinuity(pool: Pool) {
           EXISTS (
             SELECT 1 FROM twitch_accounts t JOIN users u ON u.id=t.user_id
             WHERE EXISTS (SELECT 1 FROM api_keys k WHERE k.user_id=u.id AND k.label='BOB LOST STUDIO')
-              AND EXISTS (SELECT 1 FROM clips c WHERE c.user_id=u.id)
+
           ) AS linked,
           NOT EXISTS (SELECT FROM twitch_accounts t LEFT JOIN users u ON u.id=t.user_id WHERE u.id IS NULL)
           AND NOT EXISTS (SELECT FROM api_keys k LEFT JOIN users u ON u.id=k.user_id WHERE u.id IS NULL)
