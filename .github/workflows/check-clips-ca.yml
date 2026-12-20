@@ -1,0 +1,18 @@
+name: Clips pooler TLS
+on:
+  push:
+    branches: [fix/clips-supabase-ca]
+permissions: {}
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check public Supabase CA and pooler certificates
+        run: |
+          curl --fail --silent --show-error https://supabase-downloads.s3-ap-southeast-1.amazonaws.com/prod/ssl/prod-ca-2021.crt -o ca.crt
+          openssl x509 -in ca.crt -noout -subject -serial -fingerprint -sha256
+          openssl x509 -in ca.crt -outform PEM
+          for host in aws-0-us-west-2.pooler.supabase.com aws-1-us-east-2.pooler.supabase.com; do
+            timeout 15 openssl s_client -starttls postgres -connect "$host:5432" -verify_hostname "$host" -servername "$host" -CAfile ca.crt -verify_return_error -brief </dev/null
+          done
