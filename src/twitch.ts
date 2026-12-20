@@ -287,3 +287,38 @@ export async function findClip(userId:number,id:string) {
 export function verifySealedPair(access:string,refresh:string){
   if(!unseal(access)||!unseal(refresh))throw Error("invalid credential");
 }
+
+// One-time post-cutover validation. No public route, user input or clip creation.
+export async function verifyCutoverOAuth(){
+  const {clientId}=credentials();
+  const {rows}=await pool.query("SELECT user_id FROM clips.twitch_accounts ORDER BY user_id LIMIT 3");
+  if(rows.length!==2)throw Error("unexpected batch");
+  let verified=0, checked=0, live=0;
+  for(const row of rows){
+    let stage="refresh";
+    try{
+      const account=await validAccount(row.user_id);
+      stage="storage";
+      const saved=await pool.query("SELECT twitch_user_id,access_token,refresh_token FROM clips.twitch_accounts WHERE user_id=$1 AND expires_at>now()",[row.user_id]);
+      const pair=saved.rows[0];
+      if(!pair||pair.twitch_user_id!==account.twitch_user_id||unseal(pair.access_token)!==account.access_token||!unseal(pair.refresh_token))throw Error();
+      stage="identity";
+      const auth=await request<{client_id:string;user_id:string;scopes:string[];expires_in:number}>(OAUTH+"/validate",{
+        headers:{Authorization:"OAuth "+account.access_token},redirect:"error"
+      });
+      if(auth.user_id!==account.twitch_user_id||auth.client_id!==clientId||!auth.scopes?.includes(SCOPE)||!(auth.expires_in>0))throw Error();
+      verified++;
+      stage="streams";
+      const result=await request<{data:{user_id:string}[]}>(HELIX+"/streams?user_id="+encodeURIComponent(auth.user_id),{
+        headers:{"Client-Id":clientId,Authorization:"Bearer "+account.access_token},redirect:"error"
+      });
+      if(!Array.isArray(result.data)||result.data.some(x=>x.user_id!==auth.user_id))throw Error();
+      checked++;
+      if(result.data.length)live++;
+    }catch(e){
+      const status=Number((e as {status?:number}).status);
+      console.warn("[CLIPS QA] failed="+stage+" status="+(Number.isInteger(status)?status:0));
+    }
+  }
+  console.info("[CLIPS QA] verified="+verified+" streams="+checked+" live="+live);
+}

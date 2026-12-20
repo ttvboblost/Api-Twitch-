@@ -1,5 +1,5 @@
 import {prepare,mode,studio} from "./move.js";
-import {verifySealedPair} from "./twitch.js";
+import {verifySealedPair,verifyCutoverOAuth} from "./twitch.js";
 import crypto from "node:crypto";
 import path from "node:path";
 import express, { type Request, type Response, type NextFunction } from "express";
@@ -381,5 +381,10 @@ app.use((error:unknown,_req:Request,res:Response,_next:NextFunction)=>{
 prepare(config.DATABASE_URL,process.env.STUDIO_DATABASE_URL,verifySealedPair).then(initializeDatabase).then(()=>{
  if(mode==="maintenance")console.info("[CLIPS MOVE] maintenance");
  void checkContinuity(pool);
- app.listen(config.PORT,config.HOST,()=>console.log(`Bob Lost Clip em http://${config.HOST}:${config.PORT}`));
+ app.listen(config.PORT,config.HOST,()=>{
+   console.log("Bob Lost Clip online");
+   if(mode==="studio" && process.env.CLIPS_QA_CUTOVER==="verify-v1"){
+     void verifyCutoverOAuth().catch(()=>console.warn("[CLIPS QA] unavailable"));
+   }
+ });
 }).catch(error=>{console.error("Falha ao iniciar banco de dados");process.exit(1);});
