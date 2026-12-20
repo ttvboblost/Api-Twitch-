@@ -1,0 +1,32 @@
+name: Clips public contract
+on:
+  push:
+    branches: [qa/clips-public-contract]
+permissions: {}
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Verify the live API without submitting credentials or creating clips
+        run: |
+          python3 - <<'PY'
+          import urllib.request as http, urllib.error as errors, json
+          def read(path,status):
+              try:
+                  response=http.urlopen('https://bob-lost-clip.onrender.com'+path,timeout=30)
+              except errors.HTTPError as e:
+                  response=e
+              assert response.status==status, (path,response.status)
+              return response.headers,response.read().decode()
+          data=json.loads(read('/health',200)[1])
+          assert data['status']=='ok' and data['integrations']['twitch']['configured']
+          print('PASS health')
+          for path in ['/api/clips','/api/studio/management']:
+              assert json.loads(read(path,401)[1])['error']=='invalid_api_key'
+              print('PASS private route',path)
+          for bot in ['nightbot','streamelements','wizebot']:
+              headers,body=read('/api/clips/'+bot,200)
+              assert headers['X-BobLost-Integration']==bot and 'chave API ausente' in body and 'no-store' in headers['Cache-Control']
+              print('PASS missing-key response',bot)
+          PY
