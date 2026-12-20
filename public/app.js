@@ -94,7 +94,7 @@ async function loadBotKeys(){
   const {keys}=await api("/api/keys");
   for(const bot of Object.keys(botLabels)){
    const key=keys.find(item=>item.label===botLabels[bot]);
-   botKeyState[bot]=key?{exists:true,prefix:key.key_prefix,createdAt:key.created_at}:{exists:false};
+   botKeyState[bot]=key?{exists:true,id:key.id,prefix:key.key_prefix,createdAt:key.created_at}:{exists:false};
    renderBotCard(bot);
   }
  }catch(error){console.warn("Não foi possível carregar as integrações:",error);}
@@ -103,6 +103,7 @@ document.querySelectorAll(".bot-key").forEach(button=>button.addEventListener("c
  const bot=button.dataset.bot,target=$("bot-"+bot);
  if(!currentUser){beginTwitchLogin();return;}
  if(button.disabled)return;
+ const expectedKeyId=botKeyState[bot]?.id??null;
  const exists=Boolean(botKeyState[bot]?.exists);
  if(exists&&!confirm("Reiniciar a API do "+bot+"? A chave antiga será invalidada e você precisará atualizar o comando salvo nesse bot. As outras integrações não serão afetadas."))return;
  if(!exists&&!confirm("Gerar a API do "+bot+" agora?"))return;
@@ -110,9 +111,9 @@ document.querySelectorAll(".bot-key").forEach(button=>button.addEventListener("c
  try{
   const twitch=await api("/api/auth/status");
   if(!twitch.connected)throw new Error("Conecte sua conta Twitch antes de gerar ou reiniciar esta API.");
-  const body={label:botLabels[bot]};
-  const result=await api(exists?"/api/keys/reset":"/api/keys",{method:"POST",body:JSON.stringify(body)});
-  botKeyState[bot]={exists:true,prefix:result.apiKey?.key_prefix};
+  const body={label:botLabels[bot],expectedKeyId};
+  const result=await api("/api/keys/reset",{method:"POST",body:JSON.stringify(body)});
+  botKeyState[bot]={exists:true,id:result.apiKey?.id,prefix:result.apiKey?.key_prefix};
   const apiLine=botCommand(bot,result.key);
   target.hidden=false;
   target.dataset.generated="1";
