@@ -1,3 +1,5 @@
+import {prepare,mode,studio} from "./move.js";
+import {verifySealedPair} from "./twitch.js";
 import crypto from "node:crypto";
 import path from "node:path";
 import express, { type Request, type Response, type NextFunction } from "express";
@@ -20,6 +22,10 @@ app.set("trust proxy",1);
 const PgStore=connectPgSimple(session);
 app.disable("x-powered-by");
 app.use(helmet());
+if(mode==="maintenance"){
+ app.get("/health",(_req,res)=>res.json({status:"maintenance"}));
+ app.use((_req,res)=>{res.set("Retry-After","120").status(503).json({error:"maintenance"});});
+}
 app.use(cors({origin:config.CORS_ORIGIN==="*" ? true : config.CORS_ORIGIN.split(",").map(v=>v.trim()),credentials:true}));
 app.use(express.json({limit:"24kb"}));
 // A rota administrativa não faz parte do produto público. Bloquear antes dos arquivos estáticos.
@@ -40,7 +46,7 @@ app.use((req,res,next)=>{
 });
 app.use(express.static(path.resolve("public")));
 app.use(session({
-  store:new PgStore({pool,createTableIfMissing:true,tableName:"user_sessions",ttl:7*24*60*60}),
+  store:new PgStore({pool,schemaName:studio?"clips":"public",pruneSessionInterval:mode==="maintenance"?false:900,createTableIfMissing:!studio,tableName:"user_sessions",ttl:7*24*60*60}),
   secret:config.SESSION_SECRET,
   resave:false,
   saveUninitialized:false,
@@ -372,7 +378,8 @@ app.use((error:unknown,_req:Request,res:Response,_next:NextFunction)=>{
  res.status(err.status&&err.status>=400&&err.status<600?err.status:500).json({error:"request_failed",message:err.message??"Erro interno."});
 });
 
-initializeDatabase().then(()=>{
+prepare(config.DATABASE_URL,process.env.STUDIO_DATABASE_URL,verifySealedPair).then(initializeDatabase).then(()=>{
+ if(mode==="maintenance")console.info("[CLIPS MOVE] maintenance");
  void checkContinuity(pool);
  app.listen(config.PORT,config.HOST,()=>console.log(`Bob Lost Clip em http://${config.HOST}:${config.PORT}`));
 }).catch(error=>{console.error("Falha ao iniciar banco de dados");process.exit(1);});

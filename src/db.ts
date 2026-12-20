@@ -1,8 +1,9 @@
+import {studio,endpoint} from "./move.js";
 import pg from "pg";
 import { config } from "./config.js";
 
 const { Pool } = pg;
-export const pool = new Pool({
+export const pool = new Pool(studio ? {...endpoint(process.env.STUDIO_DATABASE_URL,true),max:6} : {
   connectionString: config.DATABASE_URL,
   ssl: config.DATABASE_URL.includes("localhost") ? undefined : { rejectUnauthorized: false },
   max: 10,
@@ -10,7 +11,16 @@ export const pool = new Pool({
   connectionTimeoutMillis: 10_000
 });
 
+if(studio)pool.on("connect",client=>{
+  void client.query("SET search_path TO clips").catch(()=>client.end());
+});
 export async function initializeDatabase() {
+  if(studio){
+    const r=await pool.query("SELECT current_schema()='clips' AND EXISTS(SELECT 1 FROM clips.cutover_v1) AND EXISTS(SELECT 1 FROM users) AND EXISTS(SELECT 1 FROM twitch_accounts) AND EXISTS(SELECT 1 FROM api_keys) AND to_regclass('user_sessions')='clips.user_sessions'::regclass AS ok");
+    if(!r.rows[0]?.ok)throw Error("destination not ready");
+    console.info("[CLIPS MOVE] studio ready");
+    return;
+  }
   await pool.query(`
     CREATE TABLE IF NOT EXISTS users (
       id BIGSERIAL PRIMARY KEY,
