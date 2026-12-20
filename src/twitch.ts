@@ -283,3 +283,7 @@ export async function findClip(userId:number,id:string) {
     headers:{"Client-Id":config.TWITCH_CLIENT_ID!,Authorization:`Bearer ${current.access_token}`}
   });
 }
+
+export function verifySealedPair(access:string,refresh:string){
+  if(!unseal(access)||!unseal(refresh))throw Error("invalid credential");
+}
